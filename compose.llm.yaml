@@ -1,0 +1,210 @@
+# LLM gateway: the only holder of the AI provider keys (OpenAI public/private projects, Gemini, Groq).
+# Needs compose.notifier.yaml (notify-internal, notifier) and compose.learning.yaml / compose.dashboard.yaml.
+#   node services/llm-gateway/scripts/init-secrets.mjs [--import <name=value file>]   (never prints keys)
+#   docker compose @F up -d --build --no-deps llm-gateway notifier hermes
+#
+# - Callers ask for purpose aliases (kelly, kelly-aux, batch, private) with their own key; rights per
+#   caller are fixed in services/llm-gateway/src/config.ts. Provider keys never leave this container.
+# - Free quotas are counted here (OpenAI shared 2.5M tokens/day stops at 80%, Gemini 500 requests/day,
+#   Groq 200K tokens/day). Paid routes need the owner's /ai-paid on for that day (cap LLM_PAID_DAILY_CAP_USD).
+# - No internet on: llm-internal (Hermes), learning-internal (dashboard, learning), llm-notify (notifier,
+#   school). llm-egress: the providers, the gateway alone.
+# - No host port. Usage: GET /usage (hermes, dashboard keys).
+
+services:
+  llm-gateway:
+    build:
+      context: ./services/llm-gateway
+    image: personal_ai-llm-gateway:local
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: America/Toronto
+      LLM_CLIENTS: hermes=/run/secrets/hermes_key,learning=/run/secrets/learning_key,school=/run/secrets/school_key,dashboard=/run/secrets/dashboard_key
+      LLM_PAID_DAILY_CAP_USD: "0.30"
+      LLM_CODEX_URL: http://codex-login:8095/v1     # Kelly's main model (owner 2026-12-24); remove the line to turn it off
+      NOTIFIER_URL: http://notifier:8090
+      NOTIFIER_KEY_FILE: /run/secrets/notifier_key
+    secrets:
+      - source: llm_openai_public
+        target: openai_public
+      - source: llm_openai_private
+        target: openai_private
+      - source: llm_gemini
+        target: gemini
+      - source: llm_groq
+        target: groq
+      - source: llm_hermes_key
+        target: hermes_key
+      - source: llm_learning_key
+        target: learning_key
+      - source: llm_school_key
+        target: school_key
+      - source: llm_dashboard_key
+        target: dashboard_key
+      - source: notifier_llm_key
+        target: notifier_key
+    volumes:
+      - llm-data:/var/lib/llm-gateway        # gateway.db: usage records, daily approvals (no secrets)
+    networks:
+      - llm-internal         # Hermes only
+      - llm-egress           # the providers; the gateway alone
+      - codex-link           # codex-login only
+      - llm-notify           # notifier (quota events) and school
+      - learning-internal    # dashboard (usage page) and learning (drafts); defined in compose.dashboard.yaml
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    cpus: 1.0
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8094/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # The owner's Codex (ChatGPT plan) login, Kelly's main model. Only the gateway can reach it; Hermes cannot.
+  # services/codex-login/README.md (the owner signs in there; the login lives in the codex-login volume only).
+  codex-login:
+    image: personal_ai-hermes:local
+    restart: unless-stopped
+    init: true
+    user: "10000:10000"
+    entrypoint: ["/opt/hermes/.venv/bin/python", "-P", "/bridge/bridge.py"]
+    working_dir: /opt/data
+    environment:
+      TZ: America/Toronto
+      HERMES_HOME: /opt/data
+      HOME: /opt/data
+      PYTHONPATH: /opt/hermes:/opt/hermes/.venv/lib/python3.14/site-packages
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./services/codex-login/bridge.py:/bridge/bridge.py:ro
+      - codex-login:/opt/data
+    networks:
+      - codex-link           # llm-gateway only
+      - codex-login-egress   # chatgpt.com, auth.openai.com; this container alone
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "/opt/hermes/.venv/bin/python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8095/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Overlay: the notifier accepts the gateway's quota events.
+  notifier:
+    environment:
+      NOTIFIER_CLIENTS_LLM: llm-gateway=/run/secrets/llm_key
+    secrets:
+      - source: notifier_llm_key
+        target: llm_key
+    networks:
+      - llm-notify
+
+  # Overlay: Hermes talks to the gateway (model.provider custom, base_url http://llm-gateway:8094/v1,
+  # api_key ${LLM_GATEWAY_KEY} from secrets/llm-hermes.env).
+  hermes:
+    env_file:
+      - ./secrets/hermes.env
+      - ./secrets/llm-hermes.env
+    environment:
+      LLM_GATEWAY_URL: http://llm-gateway:8094
+    networks:
+      - ai-internal
+      - llm-internal
+
+  # Overlay: learning drafts roadmaps through the gateway's free "batch" alias (no provider key in learning).
+  learning:
+    environment:
+      LEARNING_AI_PROVIDER: gateway
+      LEARNING_AI_MODEL: batch
+      LEARNING_AI_API_URL: http://llm-gateway:8094/v1
+      LEARNING_AI_KEY_FILE: /run/secrets/llm_key
+    secrets:
+      - source: llm_learning_key
+        target: llm_key
+    networks:
+      - learning-internal    # reaches the gateway here (the gateway joins learning-internal)
+      - learning-egress
+
+  # Overlay: the dashboard's "AI usage" page reads GET /usage (its key has no aliases and no control).
+  dashboard:
+    environment:
+      LLM_GATEWAY_URL: http://llm-gateway:8094
+      LLM_GATEWAY_KEY_FILE: /run/secrets/llm_key
+    secrets:
+      - source: llm_dashboard_key
+        target: llm_key
+    networks:
+      - admin-internal
+      - learning-internal    # reaches the gateway here (the gateway joins learning-internal)
+
+volumes:
+  llm-data:
+  codex-login:      # the owner's Codex login; never copied into a backup
+
+# Every internal network below holds only services that all call one another, so no caller of the
+# gateway can reach another caller through it (e.g. Hermes cannot reach school or learning).
+networks:
+  # Hermes <-> gateway only.
+  llm-internal:
+    driver: bridge
+    internal: true
+  llm-egress:
+    driver: bridge
+  # gateway <-> codex-login only.
+  codex-link:
+    driver: bridge
+    internal: true
+  codex-login-egress:
+    driver: bridge
+  # gateway -> notifier (quota events), school -> gateway and school -> notifier. compose.school.yaml adds school.
+  llm-notify:
+    driver: bridge
+    internal: true
+
+secrets:
+  llm_openai_public:
+    file: ./secrets/llm-openai-public.key    # OpenAI project with data sharing ON (free daily tokens)
+  llm_openai_private:
+    file: ./secrets/llm-openai-private.key   # OpenAI project with data sharing OFF (paid)
+  llm_gemini:
+    file: ./secrets/llm-gemini.key
+  llm_groq:
+    file: ./secrets/llm-groq.key
+  llm_hermes_key:
+    file: ./secrets/llm-hermes.key           # services/llm-gateway/scripts/init-secrets.mjs
+  llm_learning_key:
+    file: ./secrets/llm-learning.key
+  llm_school_key:
+    file: ./secrets/llm-school.key
+  llm_dashboard_key:
+    file: ./secrets/llm-dashboard.key
+  notifier_llm_key:
+    file: ./secrets/notifier-llm.key

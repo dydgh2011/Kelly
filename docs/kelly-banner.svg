@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">Kelly</title>
+  <desc id="desc">Your personal AI operating system. A calendar, a book and code orbit the Kelly wordmark.</desc>
+  <defs>
+    <clipPath id="frame"><rect width="1200" height="340" rx="24"/></clipPath>
+    <radialGradient id="sky" cx=".83" cy=".5" r=".68">
+      <stop stop-color="#342866"/><stop offset=".55" stop-color="#191944"/><stop offset="1" stop-color="#10132f"/>
+    </radialGradient>
+    <linearGradient id="tile" x2=".4" y2="1">
+      <stop stop-color="#463f82"/><stop offset="1" stop-color="#211f4c"/>
+    </linearGradient>
+    <path id="star" d="M0-11Q1-1 11 0Q1 1 0 11Q-1 1-11 0Q-1-1 0-11" fill="#dcd8ff"/>
+  </defs>
+  <rect width="1200" height="340" rx="24" fill="url(#sky)"/>
+  <g clip-path="url(#frame)">
+    <g fill="none" stroke="#ada3ff" transform="rotate(-24 948 180)">
+      <ellipse cx="948" cy="180" rx="367" ry="132" opacity=".22"/>
+      <ellipse cx="948" cy="180" rx="326" ry="98" opacity=".5"/>
+      <ellipse cx="948" cy="180" rx="244" ry="65" opacity=".27"/>
+    </g>
+  </g>
+  <g transform="translate(72 62) scale(1.42)">
+    <g>
+    <rect x="12" y="12" width="20" height="76" rx="10" fill="#72f2cc"/>
+    <path d="M37 48C37 27 52 12 76 12H86C86 32 71 48 47 48Z" fill="#baa6ff"/>
+    <path d="M37 52H47C71 52 86 68 86 88H76C52 88 37 73 37 52Z" fill="#72f2cc"/>
+  </g>
+  </g>
+  <!-- Custom lettering keeps the wordmark independent of installed fonts. -->
+  <g transform="translate(257 80)" fill="none" stroke="#f9faff" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 7V102M67 7 4 63M31 40 70 102"/>
+    <path d="M150 91C132 112 90 107 90 69C90 26 151 23 151 68H91" stroke-width="16"/>
+    <path d="M183 4V102M222 4V102M251 41 279 101M307 41 275 114Q268 133 250 132"/>
+  </g>
+  <text x="86" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="34" fill="#d6daf7">Your personal AI operating system.</text>
+  <g fill="#72f2cc">
+    <circle cx="667" cy="295" r="5"/><circle cx="1110" cy="38" r="4"/>
+    <circle cx="879" cy="282" r="3"/><circle cx="744" cy="69" r="3"/>
+  </g>
+  <use href="#star" x="655" y="151"/><use href="#star" x="963" y="57"/>
+  <use href="#star" x="1153" y="204"/><use href="#star" x="992" y="299"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(804 112) rotate(-12)">
+      <rect x="-55" y="-55" width="110" height="110" rx="30" fill="url(#tile)" stroke="#9985ef" stroke-width="2"/>
+      <g stroke="#d4c4ff" stroke-width="5">
+        <rect x="-27" y="-23" width="54" height="50" rx="9"/>
+        <path d="M-14-30V-17M14-30V-17M-26-8H26"/>
+        <path d="M-9 9-2 15 10 3" stroke="#72f2cc"/>
+      </g>
+    </g>
+    <g transform="translate(934 222) rotate(9)">
+      <rect x="-50" y="-50" width="100" height="100" rx="28" fill="#183849" stroke="#4bbda9" stroke-width="2"/>
+      <path d="M0-16Q-12-24-26-20V18Q-12 14 0 22Q12 14 26 18V-20Q12-24 0-16V22" stroke="#82f4ce" stroke-width="5"/>
+    </g>
+    <g transform="translate(1075 115) rotate(13)">
+      <rect x="-43" y="-43" width="86" height="86" rx="24" fill="url(#tile)" stroke="#9985ef" stroke-width="2"/>
+      <path d="M-13-10-24 0-13 10M13-10 24 0 13 10M4-17-4 17" stroke="#e1d8ff" stroke-width="5"/>
+    </g>
+  </g>
+</svg>

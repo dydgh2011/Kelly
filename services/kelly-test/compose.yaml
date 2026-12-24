@@ -1,0 +1,155 @@
+# Practice Kelly: the real planner, broker, knowledge store and Hermes plugins, with a fake Google Calendar, fake
+# mail, fake Discord and a movable clock. Started only by services/kelly-test/run.py (project kelly_test).
+#
+# It is a second Compose project on purpose (2026-12-22): no host port,
+# no Discord token, no Google token, no volume of the real stack. Its data lives in tmpfs and is thrown away.
+# The one link to the real stack: `llm` calls the real llm-gateway with Kelly's key (free quota, no paid route).
+
+x-node: &node
+  image: personal_ai-planner:local
+  user: "1000:1000"
+  read_only: true
+  tmpfs: ["/tmp:size=16m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  pids_limit: 64
+  init: true
+
+x-lab: &lab ./lab:/lab:ro
+
+services:
+  fake:
+    <<: *node
+    entrypoint: ["node", "/lab/fake.mjs"]
+    environment: { TZ: America/Toronto, LD_PRELOAD: /clock/clock.so, KT_CLOCK: /time/offset }
+    volumes: [*lab, "${KT_DATA}/clock:/clock:ro", "time:/time"]
+    networks: [lab]
+
+  planner:
+    <<: *node
+    # A restart is a reset: the database comes fresh from the template.
+    entrypoint: ["sh", "-c", "cp /template/planner.db /var/lib/planner/planner.db && PLANNER_JOBS=$$(cat /time/jobs) exec node $$KT_MAIN"]
+    environment:
+      TZ: America/Toronto
+      LD_PRELOAD: /clock/clock.so
+      KT_CLOCK: /time/offset
+      KT_FAKE: http://fake:9000
+      KT_MAIN: /opt/planner/main.js
+      NODE_OPTIONS: --import=/lab/planner-preload.mjs
+      PLANNER_TIME_ZONE: America/Toronto
+      PLANNER_CLIENTS: hermes-broker=/keys/planner
+      PLANNER_DB_FILE: /var/lib/planner/planner.db
+      PLANNER_LOG_DIR: "off"
+      GOOGLE_OAUTH_CLIENT_FILE: /keys/google.json
+      NOTIFIER_URL: http://fake:9000
+      NOTIFIER_KEY_FILE: /keys/notifier
+      JOBS_INTERVAL_SECONDS: "5"
+    tmpfs: ["/tmp:size=16m", "/var/lib/planner:size=64m,uid=1000,gid=1000"]
+    volumes: [*lab, "${KT_DATA}/clock:/clock:ro", "time:/time:ro", "${KT_DATA}/keys:/keys:ro", "${KT_DATA}/template:/template:ro"]
+    networks: [lab]
+
+  broker:
+    <<: *node
+    image: personal_ai-hermes-broker:local
+    environment:
+      CONTROLLER_URL: http://fake:9000
+      BROKER_TOKEN_FILE: /keys/controller
+      BROKER_CLIENT_KEY_FILE: /keys/broker
+      PLANNER_URL: http://planner:8091
+      PLANNER_KEY_FILE: /keys/planner
+      KNOWLEDGE_URL: http://knowledge:8092
+      KNOWLEDGE_KEY_FILE: /keys/knowledge
+      SCHOOL_URL: http://fake:9000/school
+      SCHOOL_KEY_FILE: /keys/school
+      BROKER_PLANNER_WRITES_PER_MINUTE: "120"
+    volumes: ["${KT_DATA}/keys:/keys:ro"]
+    networks: [lab]
+
+  knowledge:
+    <<: *node
+    image: personal_ai-knowledge:local
+    user: "10000:10000"
+    entrypoint: ["sh", "-c", "cp /template/knowledge.db /var/lib/knowledge/knowledge.db && exec node /opt/knowledge/main.js"]
+    environment:
+      TZ: America/Toronto
+      LD_PRELOAD: /clock/clock.so
+      KT_CLOCK: /time/offset
+      KNOWLEDGE_TIME_ZONE: America/Toronto
+      KNOWLEDGE_CLIENTS: hermes-broker=/keys/knowledge
+      KNOWLEDGE_DB_FILE: /var/lib/knowledge/knowledge.db
+      KNOWLEDGE_BLOB_DIR: /var/lib/knowledge/blobs
+      KNOWLEDGE_NIGHTLY_AT: "03:33"
+    tmpfs: ["/tmp:size=16m", "/var/lib/knowledge:size=400m,uid=10000,gid=10000"]
+    mem_limit: 768m
+    volumes: ["${KT_DATA}/clock:/clock:ro", "time:/time:ro", "${KT_DATA}/keys:/keys:ro", "${KT_DATA}/template:/template:ro"]
+    networks: [lab]
+
+  llm:
+    <<: *node
+    entrypoint: ["node", "/lab/llm.mjs"]
+    environment: { KT_TOKENS_PER_DAY: "${KT_TOKENS_PER_DAY}", KT_CODEX_TOKENS_PER_DAY: "${KT_CODEX_TOKENS_PER_DAY:-1000000000}" }
+    env_file: [../../secrets/llm-hermes.env]
+    volumes: [*lab, "${KT_DATA}/usage:/usage"]
+    networks: [lab, gateway, codex-link]
+
+  # Optional (run.py login): the owner's Codex login, used for practice only. Kelly cannot reach this container.
+  codex:
+    <<: *node
+    image: personal_ai-hermes:local
+    profiles: [codex]
+    user: "10000:10000"
+    entrypoint: ["/opt/hermes/.venv/bin/python", "-P", "/bridge/bridge.py"]
+    working_dir: /opt/data
+    environment: { HERMES_HOME: /opt/data, HOME: /opt/data, PYTHONPATH: "/opt/hermes:/opt/hermes/.venv/lib/python3.14/site-packages", PYTHONDONTWRITEBYTECODE: "1" }
+    volumes: ["../codex-login/bridge.py:/bridge/bridge.py:ro", "codex-login:/opt/data"]
+    mem_limit: 768m
+    pids_limit: 128
+    networks: [codex-link, codex-egress]
+
+  kelly:
+    image: personal_ai-hermes:local
+    init: true
+    user: "10000:10000"
+    entrypoint: ["sh", "/lab/kelly-start.sh"]
+    working_dir: /opt/data
+    environment:
+      LD_PRELOAD: /clock/clock.so
+      KT_CLOCK: /time/offset
+      HERMES_HOME: /opt/data
+      HOME: /opt/data/home
+      PYTHONPATH: /opt/hermes:/opt/hermes/.venv/lib/python3.14/site-packages
+      LLM_GATEWAY_KEY: practice-key-of-the-forwarder
+      # The new schedule structure (hermes-integration/README.md). KT_V2=0 runs the old one.
+      PERSONAL_AI_SCHEDULE_V2: "${KT_V2:-1}"
+      LLM_GATEWAY_URL: http://llm:8094
+      PERSONAL_AI_BROKER_URL: http://broker:8080
+      PERSONAL_AI_BROKER_KEY_FILE: /keys/broker
+    tmpfs: ["/tmp:size=64m", "/opt/data:size=256m,uid=10000,gid=10000"]
+    volumes:
+      - *lab
+      - ${KT_DATA}/clock:/clock:ro
+      - time:/time:ro
+      - ${KT_DATA}/keys/broker:/keys/broker:ro
+      - ${KT_DATA}/template:/template:ro
+      - ../hermes-integration/skills:/opt/personal-ai/skills:ro
+      - ../hermes-integration/skills-v2:/opt/personal-ai/skills-v2:ro
+      - ../hermes-integration/hermes-config:/hermes-config:ro
+      - ../hermes-integration/plugins:/lab-plugins:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 256
+    networks: [lab]
+
+networks:
+  lab: { driver: bridge, internal: true }
+  # The real stack's Hermes <-> gateway network; only the forwarder joins it, under a name nothing there uses.
+  codex-link: { driver: bridge, internal: true }   # llm <-> codex, nothing else
+  codex-egress: { driver: bridge }                 # only codex: chatgpt.com, auth.openai.com
+  gateway: { external: true, name: personal_ai_llm-internal }
+
+volumes:
+  codex-login: {}   # the login itself; `run.py logout` removes it
+  # The shared clock (offset, jobs on/off). In memory: a Windows folder mount does not pass changes to a mapped file.
+  time: { driver_opts: { type: tmpfs, device: tmpfs, o: "size=1m,uid=1000,gid=1000" } }

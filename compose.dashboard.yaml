@@ -1,0 +1,95 @@
+# Admin Dashboard (Next.js backend-for-frontend). Merge with the existing files, e.g.:
+#   docker compose -f compose.yaml -f compose.workers.yaml -f compose.controller.yaml -f compose.dashboard.yaml up -d --build --no-deps dashboard
+# Secrets first: node services/dashboard/scripts/init-secrets.mjs
+#
+# The browser talks only to this server (http://127.0.0.1:8710). The server calls the controller
+# over admin-internal with its own admin token (Docker secret); the token never reaches the browser.
+# No Docker socket, no repository volumes: the dashboard only displays and records decisions.
+
+services:
+  dashboard:
+    build:
+      context: ./services/dashboard
+    image: personal_ai-dashboard:local
+    restart: unless-stopped
+    init: true
+    environment:
+      CONTROLLER_URL: http://controller:3000
+      CONTROLLER_TOKEN_FILE: /run/secrets/controller_token
+      DASHBOARD_ADMIN_USER: ${DASHBOARD_ADMIN_USER:-owner}
+      DASHBOARD_ADMIN_HASH_FILE: /run/secrets/admin_password_hash
+      # Set to "true" once served over HTTPS (e.g. a Tailscale / reverse proxy in front).
+      DASHBOARD_COOKIE_SECURE: ${DASHBOARD_COOKIE_SECURE:-false}
+      # Addresses of reverse proxies whose X-Forwarded-For is believed (comma-separated).
+      # Empty: forwarded headers from clients are dropped and the TCP peer is the client.
+      DASHBOARD_TRUSTED_PROXIES: ${DASHBOARD_TRUSTED_PROXIES:-}
+      DASHBOARD_SESSION_IDLE_MINUTES: "30"
+      LEARNING_URL: http://learning:3000
+      LEARNING_TOKEN_FILE: /run/secrets/learning_token
+      DASHBOARD_SESSION_ABSOLUTE_HOURS: "8"
+      SERVICE_MAP_FILE: /var/lib/service-map/service-map.json
+      KELLY_TURNS_DIR: /var/lib/kelly-turns
+    secrets:
+      - source: dashboard_controller_token
+        target: controller_token
+      - source: dashboard_admin_hash
+        target: admin_password_hash
+      - source: learning_dashboard_token
+        target: learning_token
+    ports:
+      - "127.0.0.1:${DASHBOARD_HOST_PORT:-8710}:3000"   # host-local only
+    volumes:
+      - dashboard-data:/var/lib/dashboard              # audit log
+      # Service map snapshot written every minute by the host collector (services/service-map).
+      # A directory, not the file: the collector replaces the file by rename. Read-only.
+      - ./data/service-map:/var/lib/service-map:ro
+      # Kelly's turn records for /kelly (turn_log.py). Only this folder: the rest of data/hermes holds credentials.
+      - ./data/hermes/personal-ai/turns:/var/lib/kelly-turns:ro
+    networks:
+      - admin-internal       # shared only with the controller (defined in compose.controller.yaml)
+      - learning-internal    # the learning service (+ the LLM gateway with compose.llm.yaml)
+      - dashboard-port       # only so the 127.0.0.1:8710 port can be published; the dashboard alone
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+      - /app/.next/cache:size=32m,uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  dashboard-data:
+
+networks:
+  # Dashboard <-> learning service (compose.llm.yaml adds the LLM gateway, which both of them call).
+  # internal: no route to the internet.
+  learning-internal:
+    driver: bridge
+    internal: true
+  # The dashboard alone. A container only on internal networks cannot publish a host port, so this
+  # network exists for 127.0.0.1:8710. Side effect: the dashboard can still open outbound connections.
+  dashboard-port:
+    driver: bridge
+
+secrets:
+  learning_dashboard_token:
+    file: ./secrets/learning-dashboard.token     # services/learning/scripts/init-secrets.mjs
+  dashboard_controller_token:
+    file: ./secrets/dashboard-controller.token   # services/dashboard/scripts/init-secrets.mjs
+  dashboard_admin_hash:
+    file: ./secrets/dashboard-admin.hash

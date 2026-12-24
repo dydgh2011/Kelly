@@ -1,0 +1,64 @@
+
+services:
+  hermes:
+    # The official nousresearch/hermes-agent:stable plus pypdf for reading attached
+    # documents (services/hermes-integration/image/Dockerfile).
+    build:
+      context: ./services/hermes-integration/image
+    image: personal_ai-hermes:local
+    restart: unless-stopped
+    command: gateway run
+
+    ports:
+      - "127.0.0.1:8642:8642"
+      - "127.0.0.1:9119:9119"
+
+    volumes:
+      - ./data/hermes:/opt/data
+      # Personal AI OS, read-only from the repository so Hermes cannot change them:
+      # the skill (loaded via skills.external_dirs) and the plugin with the personal_ai_task
+      # tool and the pre_tool_call guard (enabled via plugins.enabled).
+      - ./services/hermes-integration/skills:/opt/personal-ai/skills:ro
+      # New schedule structure: its planner skill covers the old one (with PERSONAL_AI_SCHEDULE_V2 below).
+      - ./services/hermes-integration/skills-v2/personal-ai-planner:/opt/personal-ai/skills/personal-ai-planner:ro
+      - ./services/hermes-integration/plugins/personal-ai-controller:/opt/data/plugins/personal-ai-controller:ro
+
+    env_file:
+      - ./secrets/hermes.env
+
+    environment:
+      HERMES_DASHBOARD: "1"
+      # New schedule structure (services/hermes-integration/README.md). To go back: "0", remove the skills-v2 mount
+      # above, run configure-hermes.mjs (it picks the SOUL section by this line), then recreate hermes.
+      PERSONAL_AI_SCHEDULE_V2: "1"
+      # Hermes holds no task-controller credential: the personal_ai_task tool calls the
+      # hermes-broker (compose.controller.yaml), which adds the restricted delegator token.
+      PERSONAL_AI_BROKER_URL: http://hermes-broker:8080
+      PERSONAL_AI_HOST_WORKSPACES: 'D:\personal_ai\workspaces'
+      # Broker client key used by the mounted Hermes plugins. Code running as the
+      # Hermes user can access this file. The controller credential stays in hermes-broker.
+      PERSONAL_AI_BROKER_KEY_FILE: /run/secrets/broker_client_key
+
+    secrets:
+      - source: hermes_broker_client_key
+        target: broker_client_key
+
+    mem_limit: 4g
+    cpus: 2.0
+
+    networks:
+      - ai-internal      # internal: hermes-broker and the controller (status probe hermes:9119)
+      - hermes-egress    # Discord, and the 127.0.0.1 ports above (an internal network cannot publish ports)
+
+networks:
+  # Hermes <-> hermes-broker <-> controller. internal: no route to the internet.
+  ai-internal:
+    driver: bridge
+    internal: true
+  # Hermes only: the internet (Discord, model calls not going through the gateway) and its host ports.
+  hermes-egress:
+    driver: bridge
+
+secrets:
+  hermes_broker_client_key:
+    file: ./secrets/hermes-broker-client.key   # services/hermes-broker/scripts/add-client-key.mjs
