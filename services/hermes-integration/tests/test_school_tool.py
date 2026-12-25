@@ -88,7 +88,7 @@ class SchoolToolTest(unittest.TestCase):
             return plugin.run_school_tool(args, env=ENV, client_factory=Client)
 
         listed = run({"action": "deadlines"})
-        self.assertIn("quercus:1864368 · CSC302 Week 11 Exercises · 마감 2026-11-25 19:00 토론토, 4점 · 결정 전", listed["display"])
+        self.assertIn("quercus:1864368 · CSC302 Week 11 Exercises · due 2026-11-25 19:00 Toronto, 4 pts · not decided", listed["display"])
         # no OK from the owner: nothing written
         self.assertEqual(run({"action": "deadline_add", "candidate_id": "quercus:1864368", "estimate_minutes": 60})["error"]["code"],
                          "needs_confirmation")

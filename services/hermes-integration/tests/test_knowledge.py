@@ -286,7 +286,7 @@ class CourseBriefTest(unittest.TestCase):
         self.assertIsNone(self.cb.check(full, "s1"))
         self.cb.brief(self.client, "MAT301 약한 주제 알려줘", "s1")
         out = self.cb.check("정당화 T/F가 약해요.", "s1")
-        self.assertTrue(out.startswith("정당화 T/F가 약해요.\n\n📌 저장소 기록"))
+        self.assertTrue(out.startswith("정당화 T/F가 약해요.\n\n📌 From the notes"))
         self.assertIn("[MAT301] Test 1: 36/40 (90%)", out)
         self.assertIn("[정당화 T/F 문제] MAT301 Quiz 1", out)
         self.assertNotIn("배점", out)                          # grading was not asked
@@ -415,9 +415,9 @@ class ScheduleBriefTest(unittest.TestCase):
         sb._school_pending = lambda: []
         sb.now = lambda: datetime(2026, 11, 24, 1, 2, tzinfo=sb.TZ)
         sb._planner_items = lambda: [
-            {"date": date(2026, 11, 26), "start": None, "end": None, "what": "할 일 마감 · Art Technical Test", "source": "플래너"},
-            {"date": date(2026, 11, 26), "start": None, "end": None, "what": "캘린더 · 마감: Art Technical Test", "source": "플래너"},
-            {"date": date(2026, 12, 16), "start": "09:00", "end": "12:00", "what": "캘린더 · CSC302H5 Final Exam", "source": "플래너"},
+            {"date": date(2026, 11, 26), "start": None, "end": None, "what": "Todo due · Art Technical Test", "source": "planner"},
+            {"date": date(2026, 11, 26), "start": None, "end": None, "what": "Calendar · 마감: Art Technical Test", "source": "planner"},
+            {"date": date(2026, 12, 16), "start": "09:00", "end": "12:00", "what": "Calendar · CSC302H5 Final Exam", "source": "planner"},
         ]
         pages = {
             "csc302": {"page": {"title": "CSC302", "summary": "계산 이론. 기말 12/16"},
@@ -439,7 +439,7 @@ class ScheduleBriefTest(unittest.TestCase):
                                             "dueLocal": "2026-11-25 19:00", "status": "pending"}]
         text = self.sb.brief(self.client, "오늘 할 일 뭐 있어?", "s6")
         self.assertIn("School deadlines not decided yet", text)
-        self.assertIn("- quercus:1864368 · CSC302 Week 11 Exercises · 마감 2026-11-25 19:00 토론토", text)
+        self.assertIn("- quercus:1864368 · CSC302 Week 11 Exercises · due 2026-11-25 19:00 Toronto", text)
         self.assertEqual(self.sb.brief(self.client, "오늘 기분 좋아", "s7"), "")
         def boom():
             raise RuntimeError("school down")
@@ -447,26 +447,29 @@ class ScheduleBriefTest(unittest.TestCase):
         self.sb._cache.clear()
         text = self.sb.brief(self.client, "다음 마감 언제야", "s8")
         self.assertNotIn("School deadlines", text)
-        self.assertNotIn("읽지 못한 곳", text)   # the school list is optional, never reported as missing
+        self.assertNotIn("could not read", text)   # the school list is optional, never reported as missing
 
     def test_upcoming_lists_every_course_sorted_with_time_left(self):
         text = self.sb.brief(self.client, "제일 처음에 있는 기말고사 언제야? 얼마나 남았어?", "s1")
         lines = [l for l in text.splitlines() if l[:1].isdigit()]
-        self.assertIn("2026-11-24(화) 01:02 토론토", text)
-        self.assertTrue(lines[0].startswith("1. 2026-11-26(목) · 할 일 마감 · Art Technical Test · 2일 남음"))
+        self.assertIn("2026-11-24(Tue) 01:02 Toronto", text)
+        self.assertTrue(lines[0].startswith("1. 2026-11-26(Thu) · Todo due · Art Technical Test · 2 days left"))
         self.assertEqual(len(lines), 3)                                    # calendar copies merged, past test dropped
-        self.assertIn("2026-12-10(목) 17:00–20:00 · STA301", lines[1])
-        self.assertIn("16일 15시간 남음", lines[1])
+        self.assertIn("2026-12-10(Thu) 17:00–20:00 · STA301", lines[1])
+        self.assertIn("16 days 15 h left", lines[1])
         self.assertIn("CSC302", lines[2])
         self.assertEqual(self.sb._pending["s1"]["first"]["what"][:6], "STA301")   # "기말" picks finals only
 
     def test_check_appends_the_first_item_when_the_answer_misses_its_date(self):
         self.sb.brief(self.client, "제일 처음에 있는 기말고사 알려줘", "s1")
         out = self.sb.check("가장 먼저는 CSC302, 2026-12-16이야.", "s1")
-        self.assertIn("📌 일정 기록", out)
-        self.assertIn("2026-12-10(목) 17:00–20:00 · STA301", out)
+        self.assertIn("📌 From the schedule", out)
+        self.assertIn("2026-12-10(Thu) 17:00–20:00 · STA301", out)
         self.sb.brief(self.client, "제일 처음에 있는 기말고사 알려줘", "s1")
         self.assertIsNone(self.sb.check("STA301, 12월 10일 17시야.", "s1"))
+        # an English answer names the date with the month as a word
+        for said in ("December 10", "Dec 10", "10 December"):
+            self.assertIn(said, self.sb._date_forms(self.sb.date(2026, 12, 10)))
 
     def test_all_courses_for_comparisons_only_without_a_named_course(self):
         self.assertIn("- STA301: 확률", self.sb.brief(self.client, "어느 과목이 제일 약해?", "s2"))
@@ -478,7 +481,7 @@ class ScheduleBriefTest(unittest.TestCase):
             raise RuntimeError("planner down")
         self.sb._planner_items = boom
         text = self.sb.brief(self.client, "다음 시험 언제야", "s5")
-        self.assertIn("읽지 못한 곳: 플래너", text)
+        self.assertIn("could not read: planner", text)
         self.assertIn("STA301", text)
 
     def test_a_slow_source_never_holds_the_reply_past_the_budget(self):
@@ -499,7 +502,7 @@ class ScheduleBriefTest(unittest.TestCase):
             self.sb.BUDGET = budget
             release.set()
         self.assertLess(took, 1.5)
-        self.assertIn("읽지 못한 곳: 플래너", text)
+        self.assertIn("could not read: planner", text)
         self.assertIn("STA301", text)
 
     def test_planner_reads_run_at_the_same_time(self):
@@ -524,7 +527,7 @@ class ScheduleBriefTest(unittest.TestCase):
             self.sb._planner = original
         self.assertEqual(len(calls), 3)                       # todos + two weeks
         self.assertLess(took, 1.0)                            # not 3 x 0.4 s in a row
-        self.assertEqual([i["what"] for i in items], ["할 일 마감 · CSC301 A3 Submission", "캘린더 · Art Technical Test", "캘린더 · Art Technical Test"])
+        self.assertEqual([i["what"] for i in items], ["Todo due · CSC301 A3 Submission", "Calendar · Art Technical Test", "Calendar · Art Technical Test"])
 
 
 class FactKindTest(unittest.TestCase):

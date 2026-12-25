@@ -44,18 +44,18 @@ def _tokens(n: float) -> str:
 
 def usage_text(env: dict[str, str] | None = None) -> str:
     u = _call("GET", "/usage?days=1", env=env)
-    lines = [f"**AI 사용량** ({u['localDay']})"]
+    lines = [f"**AI usage** ({u['localDay']})"]
     for p in u["pools"]:
         if p["tokensPerDay"]:
-            used = f"{_tokens(p['tokens'])} / {_tokens(p['tokensPerDay'])} 토큰"
+            used = f"{_tokens(p['tokens'])} / {_tokens(p['tokensPerDay'])} tokens"
         else:
-            used = f"{p['requests']} / {p['requestsPerDay']} 요청"
+            used = f"{p['requests']} / {p['requestsPerDay']} requests"
         stop = round(p["stopAt"] * 100)
-        lines.append(f"- {p['label']}: {used} ({round(p['usedShare'] * 100)}%, {stop}%에서 멈춤)")
+        lines.append(f"- {p['label']}: {used} ({round(p['usedShare'] * 100)}%, stops at {stop}%)")
     paid = u["paid"]
-    state = "허용됨 (오늘 자정까지)" if paid["approvedToday"] else "꺼짐"
-    lines.append(f"- 유료: {state}, 오늘 ${paid['spentTodayUsd']:.4f} / 상한 ${paid['dailyCapUsd']:.2f}")
-    lines.append(f"- 지금까지 유료 합계: ${u['totalSpentUsd']:.4f}")
+    state = "allowed (until midnight tonight)" if paid["approvedToday"] else "off"
+    lines.append(f"- Paid: {state}, today ${paid['spentTodayUsd']:.4f} / cap ${paid['dailyCapUsd']:.2f}")
+    lines.append(f"- Paid total so far: ${u['totalSpentUsd']:.4f}")
     return "\n".join(lines)
 
 
@@ -64,27 +64,27 @@ def paid_command(raw_args: str, env: dict[str, str] | None = None) -> str:
     if arg in ("", "status"):
         u = _call("GET", "/usage?days=1", env=env)
         p = u["paid"]
-        return (f"유료 AI: {'허용됨 (오늘 자정까지)' if p['approvedToday'] else '꺼짐'} · "
-                f"오늘 ${p['spentTodayUsd']:.4f} / 상한 ${p['dailyCapUsd']:.2f}\n"
-                "허용: `/ai-paid on` · 끄기: `/ai-paid off`")
+        return (f"Paid AI: {'allowed (until midnight tonight)' if p['approvedToday'] else 'off'} · "
+                f"today ${p['spentTodayUsd']:.4f} / cap ${p['dailyCapUsd']:.2f}\n"
+                "Allow: `/ai-paid on` · Turn off: `/ai-paid off`")
     if arg not in ("on", "off"):
-        return "사용법: `/ai-paid on` (오늘만 유료 허용) · `/ai-paid off` · `/ai-paid status`"
+        return "Usage: `/ai-paid on` (allow paid AI for today only) · `/ai-paid off` · `/ai-paid status`"
     r = _call("POST", "/control/paid", {"enable": arg == "on"}, env=env)
     if r["approvedToday"]:
-        return (f"✅ 오늘({r['localDay']}) 자정까지 유료 AI(OpenAI Private nano)를 허용했어요. "
-                f"상한 ${r['dailyCapUsd']:.2f}, 지금까지 ${r['spentTodayUsd']:.4f}. 무료 한도가 남아 있으면 무료를 먼저 써요.")
-    return "⏹️ 유료 AI를 껐어요. 무료 한도가 다 차면 Kelly는 쉬어요."
+        return (f"✅ Paid AI (OpenAI Private nano) is allowed until midnight tonight ({r['localDay']}). "
+                f"Cap ${r['dailyCapUsd']:.2f}, spent ${r['spentTodayUsd']:.4f}. Free quota is still used first when there is any.")
+    return "⏹️ Paid AI is off. When the free quota runs out, Kelly rests."
 
 
 def handle_paid(raw_args: str = "", **_: Any) -> str:
     try:
         return paid_command(raw_args)
     except Exception as err:  # noqa: BLE001 - the owner sees the reason
-        return f"게이트웨이에 연결하지 못했어요: {err}"
+        return f"Could not reach the gateway: {err}"
 
 
 def handle_usage(raw_args: str = "", **_: Any) -> str:
     try:
         return usage_text()
     except Exception as err:  # noqa: BLE001
-        return f"게이트웨이에 연결하지 못했어요: {err}"
+        return f"Could not reach the gateway: {err}"

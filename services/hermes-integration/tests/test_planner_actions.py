@@ -48,9 +48,9 @@ class PlannerActionsTest(unittest.TestCase):
         out = run("report", client, block_id=BLOCK, report_status="late", actual_end="14:45", notes="어려웠음")
         self.assertTrue(out["ok"])
         self.assertEqual(client.calls[-1][2], {"status": "late", "blockId": BLOCK, "actualEnd": "14:45", "note": "어려웠음"})
-        self.assertIn("기록함 (report_id 7)", out["display"])
-        self.assertIn("늦게 끝냄 · 계획 13:00-14:15 (75분) · 실제 ?-14:45 105분", out["display"])
-        self.assertIn("할 일 진행", out["display"])
+        self.assertIn("Recorded (report_id 7)", out["display"])
+        self.assertIn("finished late · planned 13:00-14:15 (75 min) · actual ?-14:45 105 min", out["display"])
+        self.assertIn("Todo progress", out["display"])
         self.assertIn("OFFER", out["note"])
         # a correction points at the report; something unplanned needs a title and a date
         run("report", client, corrects_report_id=7, report_status="late", minutes=90)
@@ -70,8 +70,8 @@ class PlannerActionsTest(unittest.TestCase):
         client = FakeClient({("GET", "/planner/pace"): pace})
         out = run("pace", client)
         self.assertEqual(client.calls[-1][1], "/planner/pace?days=28")
-        self.assertIn("  STA301: 실제/계획 1.3배 (계획 200분 → 실제 260분, 끝 시각 평균 +15분", out["display"])
-        self.assertIn("  공부: 실제/계획 1.3배", out["display"])
+        self.assertIn("  STA301: actual/planned x1.3 (planned 200 min → actual 260 min, end time +15 min on average", out["display"])
+        self.assertIn("  study: actual/planned x1.3", out["display"])
         self.assertEqual(run("pace", client, days=0)["error"]["code"], "usage_error")
 
         agenda = {"from": "2026-11-26", "to": "2026-12-25", "calendarConnected": True, "items": [
@@ -83,9 +83,9 @@ class PlannerActionsTest(unittest.TestCase):
         lines = run("agenda", client, days=30)["display"].splitlines()
         self.assertEqual(client.calls[-1][1], "/planner/agenda?days=30")
         self.assertEqual(lines[1:], [
-            "  2026-11-20 [마감 지남] Art Technical Test (6일 지남, 남은 120분)",
-            "  2026-12-01 [마감] HW#4 (D-5, 남은 60분)",
-            "  2026-12-10 17:00-20:00 [시험] STA301 기말 17:00–20:00 (D-14)",
+            "  2026-11-20 [overdue] Art Technical Test (6 days ago, 120 min left)",
+            "  2026-12-01 [deadline] HW#4 (D-5, 60 min left)",
+            "  2026-12-10 17:00-20:00 [exam] STA301 기말 17:00–20:00 (D-14)",
         ])
 
     def test_todo_schedule_shows_first_then_writes_after_the_ok(self):
@@ -98,13 +98,13 @@ class PlannerActionsTest(unittest.TestCase):
         args = dict(todo_id=TODO, date="2026-11-27", start="14:00", end="15:00")
         asked = run("todo_schedule", client, **args)
         self.assertEqual(asked["error"]["code"], "needs_confirmation")
-        self.assertIn("2026-11-27 14:00-15:00 S3 · STA301 (공부) -> Kelly 캘린더", asked["error"]["message"])
+        self.assertIn("2026-11-27 14:00-15:00 S3 · STA301 (study) -> Kelly calendar", asked["error"]["message"])
         self.assertIn("2026-11-27 14:30-15:30 병원", asked["error"]["message"])
         self.assertTrue(all(c[2].get("dryRun") for c in client.calls), "nothing written before the OK")
         done = run("todo_schedule", client, **args, confirmed_by_user=True)
         self.assertTrue(done["ok"])
         self.assertEqual(client.calls[-1][2], {"date": "2026-11-27", "start": "14:00", "end": "15:00"})
-        self.assertIn("캘린더에 넣음: 2026-11-27 14:00-15:00", done["display"])
+        self.assertIn("Added to the calendar: 2026-11-27 14:00-15:00", done["display"])
 
     def test_block_update_asks_when_the_new_time_overlaps(self):
         clash = {"block": {"id": BLOCK, "date": "2026-11-27", "start": "12:30", "end": "13:30", "dryRun": True,
@@ -139,7 +139,7 @@ class PlannerActionsTest(unittest.TestCase):
                                                          "warnings": [warning]}})
         out = run("todo_add", client, title="Art Technical Test", estimate_minutes=120)
         self.assertEqual(out["warnings"], [warning])
-        self.assertIn("[주의] \"Art Technical Test\" looks like an exam", out["display"])
+        self.assertIn("[warning] \"Art Technical Test\" looks like an exam", out["display"])
 
     def test_day_marks_reported_items_and_exam_days(self):
         day = {"date": "2026-11-27", "weekday": "금", "status": "draft", "pendingChanges": False, "noAutoDraft": None,
@@ -150,15 +150,15 @@ class PlannerActionsTest(unittest.TestCase):
                            "reported": {"reportId": 9, "status": "skipped", "minutes": 0, "actualStart": None, "actualEnd": None}}],
                "unscheduled": [], "overdue": [], "warnings": [], "calendarConnected": True}
         text = "\n".join(planner_client._day_lines(day))
-        self.assertIn("(block_id 11111111-1111-4111-8111-111111111111) [보고: 늦게 끝냄 · 실제 ?-14:30 · 90분, report_id 8]", text)
-        self.assertIn("[보고: 건너뜀 · 0분, report_id 9]", text)
+        self.assertIn("(block_id 11111111-1111-4111-8111-111111111111) [reported: finished late · actual ?-14:30 · 90 min, report_id 8]", text)
+        self.assertIn("[reported: skipped · 0 min, report_id 9]", text)
         head = planner_client._day_lines({**day, "noAutoDraft": "STA301H5 Final Exam"})[0]
-        self.assertIn("기말 시험일이라 자동 초안 없음 (STA301H5 Final Exam)", head)
+        self.assertIn("final-exam day, no automatic draft (STA301H5 Final Exam)", head)
 
     def test_todo_reaching_its_estimate_is_not_finished(self):
         line = planner_client._todo_line({**TODO_ROW, "doneMinutes": 300})
-        self.assertIn("예상 시간 다 씀 - 끝났는지 물어보기", line)
-        self.assertNotIn("예상 시간 다 씀", planner_client._todo_line({**TODO_ROW, "doneMinutes": 300, "status": "done"}))
+        self.assertIn("estimate used up - ask if it is finished", line)
+        self.assertNotIn("estimate used up", planner_client._todo_line({**TODO_ROW, "doneMinutes": 300, "status": "done"}))
 
     def test_new_actions_and_settings_are_in_the_schema(self):
         import importlib.util

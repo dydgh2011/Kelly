@@ -20,18 +20,18 @@ def day(date: str, overdue: list) -> dict:
 class PlannerDisplayTest(unittest.TestCase):
     def test_day_lists_overdue_todos_and_what_to_ask(self):
         text = "\n".join(planner_client._day_lines(day("2026-11-27", [OVERDUE])))
-        self.assertIn("[마감 지남] Art Technical Test (마감 2026-11-26, 남은 120분", text)
-        self.assertIn("자동으로 다시 넣지 않음", text)
+        self.assertIn("[overdue] Art Technical Test (due 2026-11-26, 120 min left", text)
+        self.assertIn("not planned again by itself", text)
 
     def test_week_lists_each_overdue_todo_once(self):
         out = planner_client._days({"days": [day("2026-11-27", [OVERDUE]), day("2026-11-28", [OVERDUE])]})
-        self.assertEqual(out["display"].count("[마감 지남]"), 1)
-        self.assertTrue(out["display"].rstrip().splitlines()[-1].startswith("  [마감 지남]"))
+        self.assertEqual(out["display"].count("[overdue]"), 1)
+        self.assertTrue(out["display"].rstrip().splitlines()[-1].startswith("  [overdue]"))
 
     def test_old_planner_without_overdue_field(self):
         d = day("2026-11-27", [])
         del d["overdue"]
-        self.assertNotIn("마감 지남", "\n".join(planner_client._day_lines(d)))
+        self.assertNotIn("overdue", "\n".join(planner_client._day_lines(d)))
 
     def test_todo_line_shows_dropped_blocks(self):
         todo = {"id": "22222222-2222-4222-8222-222222222222", "title": "리포트", "estimateMinutes": 600, "doneMinutes": 600,
@@ -39,9 +39,9 @@ class PlannerDisplayTest(unittest.TestCase):
                 "droppedBlocks": [{"date": "2026-11-28", "start": "07:00", "end": "08:30", "title": "리포트", "inCalendar": True},
                                   {"date": "2026-11-29", "start": "07:00", "end": "08:30", "title": "리포트", "inCalendar": False}]}
         line = planner_client._todo_line(todo)
-        self.assertIn("초안에서 뺀 블록: 2026-11-28 07:00-08:30 (캘린더에 있음: 그날 confirm하면 지워짐), 2026-11-29 07:00-08:30", line)
+        self.assertIn("blocks dropped from drafts: 2026-11-28 07:00-08:30 (in the calendar: confirming that day removes it), 2026-11-29 07:00-08:30", line)
         del todo["droppedBlocks"]
-        self.assertNotIn("뺀 블록", planner_client._todo_line(todo))
+        self.assertNotIn("blocks dropped", planner_client._todo_line(todo))
 
 
 if __name__ == "__main__":

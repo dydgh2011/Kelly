@@ -209,7 +209,7 @@ class KnowledgeProvider(MemoryProvider):
         """transform_llm_output hook: append what the answer left out (course facts, the first upcoming item).
 
         Only for chat-sized answers: a long document (a plan, a report) is not a reply to one question, and the
-        appended "📌 저장소 기록" lines ended up inside a written plan (2026-11-25)."""
+        appended "📌 From the notes" lines ended up inside a written plan (2026-11-25)."""
         if len(response_text or "") > ANSWER_CHECK_MAX_CHARS:
             return None
         text, changed = response_text, False

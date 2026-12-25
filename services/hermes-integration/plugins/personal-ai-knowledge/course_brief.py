@@ -30,7 +30,7 @@ APPEND_MAX = 6             # facts appended to one answer
 COVERED = 0.5              # share of a fact's numbers that must appear in the answer
 PENDING_TTL = 900          # a brief older than this is not checked
 
-HEADING = "📌 저장소 기록 (답에서 빠진 내용을 코드가 붙임)"
+HEADING = "📌 From the notes (added by code: missing from the answer)"
 
 # What the owner asked about -> which facts must show up in the answer: (question pattern, fact kinds,
 # word rule). A typed fact counts by its kind; an untyped one (stored before kinds) by the word rule.

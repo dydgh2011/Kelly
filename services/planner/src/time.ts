@@ -112,4 +112,4 @@ export function isValidTime(value: unknown): value is string {
   return typeof value === 'string' && TIME_PATTERN.test(value);
 }
 
-export const KOREAN_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+export const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

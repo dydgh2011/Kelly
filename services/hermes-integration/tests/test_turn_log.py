@@ -61,7 +61,7 @@ class LiveTest(unittest.TestCase):
         start, tool, end = self.events()
         self.assertEqual((start["text"], start["platform"]), ("중복되게해줘", "discord"))
         self.assertEqual((tool["status"], tool["action"], tool["args"]), ("changed", "event_add", {"title": "가방", "replace": True}))
-        self.assertEqual(tool["changes"], ["가방 · 11/26(목) 21:00–21:05", "지움(대체): 샤워·저녁 2026-11-26 20:30-21:30"])
+        self.assertEqual(tool["changes"], ["가방 · 11/26(목) 21:00–21:05", "Removed (replaced): 샤워·저녁 2026-11-26 20:30-21:30"])
         self.assertTrue(end["claims"])
 
     def test_the_guard_records_what_it_blocked_and_why(self):
@@ -128,7 +128,7 @@ class JudgeTest(unittest.TestCase):
         pair = {"from": "Northgate", "to": "Lakeside", "minutes": 50}
         out = turn_log.judge(PLANNER, {"action": "settings_update", "settings": {"travel": [pair]}},
                              json.dumps({"ok": True, "settings": {"travel": [pair], "dayStart": "07:00"}}))
-        self.assertEqual(out["changes"], ['설정 travel → [{"from": "Northgate", "to": "Lakeside", "minutes": 50}]'])
+        self.assertEqual(out["changes"], ['setting travel → [{"from": "Northgate", "to": "Lakeside", "minutes": 50}]'])
 
     def test_a_saved_fact_is_shown_whole(self):
         text = "For exams and quizzes, add an all-day deadline event on the due date. " * 2

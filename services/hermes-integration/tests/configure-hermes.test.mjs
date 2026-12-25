@@ -7,7 +7,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../scripts/configure-hermes.mjs', import.meta.url));
-const role = readFileSync(new URL('../hermes-config/SOUL.personal-ai.md', import.meta.url), 'utf8');
+// The same choice as the script: compose.yaml says which schedule structure runs.
+const scheduleV2 = /^\s+PERSONAL_AI_SCHEDULE_V2:\s*"1"/m.test(readFileSync(new URL('../../../compose.yaml', import.meta.url), 'utf8'));
+const role = readFileSync(new URL(`../hermes-config/${scheduleV2 ? 'SOUL.schedule-v2.md' : 'SOUL.personal-ai.md'}`, import.meta.url), 'utf8');
 const manager = 'browser, clarify, connections, cronjob, image_gen, memory, session_search, skills, todo, tts, vision, web';
 const discord = 'web, "vision", todo, skills, session_search, memory, cronjob, clarify';
 const config = [

@@ -182,7 +182,7 @@ PLANNER_SCHEMA: dict[str, Any] = {
         "The owner's schedule in the Google calendar \"Kelly\" that the planner manages: todos, day plans, fixed "
         "events (classes, appointments, routines, birthdays) and deadline markers, coloured by category. Use it for "
         "anything about plans, schedule, todos, deadlines, study time or the calendar. A deadline marker "
-        "(all-day \"마감(이날까지): …\", [마감·이날까지]) means the todo is due by the end of that day; it is not the "
+        "(all-day \"Due (by this day): …\", [due by this day]) means the todo is due by the end of that day; it is not the "
         "day the work, quiz or test happens. Proposal warnings come from code checks (sleep, last bus, travel time, "
         "protected events such as exams, deadlines in the period): fix every warning or tell the owner why not. "
         "Dates are YYYY-MM-DD and "
@@ -229,7 +229,7 @@ PLANNER_SCHEMA: dict[str, Any] = {
         "remind_at (date, time or anchor, text = the owner's words): ONE Discord message at exactly that time - use it "
         "for '…에 알림 보내줘 / 알려줘'; it is not a calendar event (a short event's reminder comes early and is "
         "bundled). remind_list (status pending|all), remind_cancel (alarm_id, confirmed_by_user). "
-        "OVERLAP answers (code checks this): the overlap question lists 1 둘 다 두기 / 2 대체 / 3 다른 시간; after the "
+        "OVERLAP answers (code checks this): the overlap question lists 1 keep both / 2 replace / 3 another time; after the "
         "owner answers, call again with confirmed_by_user=true, adding replace=true only for 2 / 대체. "
         "restore (change_id of a removal, shown after a replace or by changes; confirmed_by_user after the preview): "
         "puts a removed event or plan block back exactly as it was. "
@@ -276,8 +276,8 @@ PLANNER_SCHEMA: dict[str, Any] = {
                         "travel_set / travel_apply: the travel time. Use the number the owner said."},
             "done": {"type": "boolean", "description": "todo_progress: the todo is finished."},
             "category": {"type": "string", "enum": list(planner_client.CATEGORIES),
-                         "description": "Event category = its colour: class 수업, study 공부, task 할 일, routine 루틴, "
-                                        "personal 개인·약속, birthday 생일·기념일."},
+                         "description": "Event category = its colour: class, study, task, routine, "
+                                        "personal (appointments), birthday (anniversaries too)."},
             "event_id": {"type": "string", "description": "event_update/event_remove: the event_id from day/week."},
             "scope": {"type": "string", "enum": ["this", "series"],
                       "description": "event_update/event_remove on a repeating event: this occurrence or the whole series."},
@@ -644,9 +644,9 @@ def register(ctx) -> None:
     )
     # Owner-only switches handled by code, so they work even when every free AI quota is used up.
     ctx.register_command("ai-paid", handler=llm_client.handle_paid, args_hint="on|off|status",
-                         description="오늘만 유료 AI 허용/끄기 (무료 한도가 다 찼을 때)")
+                         description="Allow paid AI for today only, or turn it off (when the free quota is used up)")
     ctx.register_command("ai-usage", handler=llm_client.handle_usage,
-                         description="오늘 AI 무료 한도와 유료 사용액")
+                         description="Today's free AI quota and paid spending")
     ctx.register_hook("pre_tool_call", guard.pre_tool_call)
     # One turn = one incoming message: pre_llm_call starts it clean, post_tool_call records what really changed
     # and what outside text was read (turn_state.py); the footer lists the changes (change_summary.py).

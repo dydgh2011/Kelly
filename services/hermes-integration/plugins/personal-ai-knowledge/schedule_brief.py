@@ -69,8 +69,8 @@ CACHE_TTL = 120          # seconds a source result is reused
 BUDGET = 3.0             # seconds for all sources together (Hermes allows 8 for the whole prefetch, recall included)
 MAX_ITEMS = 20
 PLANNER_DAYS = 14
-WEEKDAYS = "월화수목금토일"
-HEADING = "📌 일정 기록 (답에서 빠진 가장 가까운 항목을 코드가 붙임)"
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+HEADING = "📌 From the schedule (added by code: the nearest item, missing from the answer)"
 
 ASK_SCHEDULE = re.compile(
     r"언제|며칠|몇\s*일|얼마나\s*남|남았|남은|제일\s*(처음|먼저|빨리|가까|늦)|가장\s*(먼저|빠|가까|처음|늦)|"
@@ -91,7 +91,7 @@ KINDS = [
 ]
 FACT_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:\([^)]{1,3}\))?(?:\s*(\d{1,2}):(\d{2})(?:\s*[–-]\s*(\d{1,2}):(\d{2}))?)?")
 COURSE_CODE = re.compile(r"\b([A-Z]{3}\d{3})")
-LABEL = re.compile(r"^(할 일 마감|캘린더)\s*·\s*(마감:\s*)?")   # the same deadline as a todo and as a calendar event
+LABEL = re.compile(r"^(Todo due|Calendar)\s*·\s*((?:마감|Due)[^:]*:\s*)?")   # the same deadline as a todo and as a calendar event
 # Typed facts of these kinds are results, study material or routines, never upcoming items (even with a date in them).
 NOT_UPCOMING = {"score", "mistake", "resource", "habit", "preference"}
 EVENT_WORTH = re.compile(r"exam|test|quiz|final|midterm|시험|퀴즈|기말|중간|마감|due|deadline", re.I)
@@ -160,7 +160,7 @@ def _course_items(client) -> list[dict[str, Any]]:
             start = f"{int(h1):02d}:{m1}" if h1 else None
             end = f"{int(h2):02d}:{m2}" if h2 else None
             label = text if len(text) <= 110 else text[:109] + "…"
-            items.append({"date": day, "start": start, "end": end, "what": f"{title} · {label}", "source": "저장소"})
+            items.append({"date": day, "start": start, "end": end, "what": f"{title} · {label}", "source": "notes"})
     return items
 
 
@@ -179,20 +179,20 @@ def _planner_items() -> list[dict[str, Any]]:
             if m:
                 y, mo, d, h, mi = m.groups()
                 items.append({"date": date(int(y), int(mo), int(d)), "start": f"{h}:{mi}" if h else None, "end": None,
-                              "what": f"할 일 마감 · {t.get('title')}", "source": "플래너"})
+                              "what": f"Todo due · {t.get('title')}", "source": "planner"})
         for data in weeks:
             for day in data.get("days", []) if isinstance(data, dict) else []:
                 for e in day.get("events", []):
                     title = str(e.get("title") or "")
-                    if e.get("examMarker") or title.startswith("시험(이날)"):
+                    if e.get("examMarker") or title.startswith(("Exam (this day)", "시험(이날)")):
                         continue  # the exam itself is listed; its all-day marker would be a duplicate
                     if not (e.get("deadline") or e.get("category") == "deadline" or EVENT_WORTH.search(title)):
                         continue
                     y, mo, d = (int(x) for x in str(day["date"]).split("-"))
                     items.append({"date": date(y, mo, d), "start": None if e.get("allDay") else e.get("start"),
                                   "end": None if e.get("allDay") else e.get("end"),
-                                  "what": f"캘린더 · {title}" + (f" · {e['location']}" if e.get("location") else ""),
-                                  "source": "플래너"})
+                                  "what": f"Calendar · {title}" + (f" · {e['location']}" if e.get("location") else ""),
+                                  "source": "planner"})
         return items
     return _cached("planner", load)
 
@@ -208,7 +208,7 @@ def _school_pending() -> list[dict[str, Any]]:
 
 def _merge(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Sort by time; drop a calendar copy of an item the store already has (same day, start, course)."""
-    items.sort(key=lambda i: (i["date"], i["start"] or "99:99", i["source"] != "저장소"))
+    items.sort(key=lambda i: (i["date"], i["start"] or "99:99", i["source"] != "notes"))
     out, seen = [], set()
     for i in items:
         codes = COURSE_CODE.findall(i["what"])
@@ -226,7 +226,7 @@ def _gather(client) -> tuple[list[dict[str, Any]], list[str], list[dict[str, Any
     candidates: list[dict[str, Any]] = []
     pool = ThreadPoolExecutor(max_workers=3)
     try:
-        jobs = {pool.submit(_course_items, client): "지식 저장소", pool.submit(_planner_items): "플래너"}
+        jobs = {pool.submit(_course_items, client): "knowledge store", pool.submit(_planner_items): "planner"}
         school = pool.submit(_school_pending)
         done, _ = wait([*jobs, school], timeout=BUDGET)
         items: list[dict[str, Any]] = []
@@ -259,11 +259,12 @@ def _left(i: dict[str, Any], at: datetime) -> str:
     target = datetime(i["date"].year, i["date"].month, i["date"].day, h, m, tzinfo=TZ)
     delta = target - at
     if delta.total_seconds() < 0:
-        return "진행 중이거나 지남" if i["start"] else "오늘"
+        return "in progress or past" if i["start"] else "today"
     days, hours = delta.days, delta.seconds // 3600
     if not i["start"]:
-        return f"{(i['date'] - at.date()).days}일 남음" if i["date"] != at.date() else "오늘"
-    return f"{days}일 {hours}시간 남음" if days else f"{hours}시간 {delta.seconds % 3600 // 60}분 남음"
+        n = (i["date"] - at.date()).days
+        return f"{n} day{'s' if n != 1 else ''} left" if n else "today"
+    return f"{days} day{'s' if days != 1 else ''} {hours} h left" if days else f"{hours} h {delta.seconds % 3600 // 60} min left"
 
 
 def _matching(query: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -283,22 +284,22 @@ def brief(client, query: str, session_id: str = "") -> str:
     at = now()
     if ASK_SCHEDULE.search(query) or ASK_TODO.search(query):
         items, missing, candidates = _gather(client)
-        stamp = f"{at.date().isoformat()}({WEEKDAYS[at.weekday()]}) {at:%H:%M} 토론토"
+        stamp = f"{at.date().isoformat()}({WEEKDAYS[at.weekday()]}) {at:%H:%M} Toronto"
         lines = [f"## Upcoming (made by code: every dated item found, sorted; time left from now = {stamp}). "
                  "Compare all of them; never answer 'first/next' from one course."]
         for n, i in enumerate(items[:MAX_ITEMS], 1):
             lines.append(f"{n}. {_when(i)} · {i['what']} · {_left(i, at)}")
         if not items:
-            lines.append("(앞으로 날짜가 있는 항목 없음)")
+            lines.append("(no dated items ahead)")
         if missing:
-            lines.append(f"(읽지 못한 곳: {', '.join(missing)} - 이 목록이 전부가 아닐 수 있음)")
+            lines.append(f"(could not read: {', '.join(missing)} - this list may be incomplete)")
         blocks.append("\n".join(lines))
         if candidates:
             lines = ["## School deadlines not decided yet (made by code from Quercus; not in the planner). Ask the owner, "
                      "per item, whether to add it as a todo (personal_ai_school deadline_add) or skip it (deadline_dismiss)."]
             for c in candidates[:MAX_ITEMS]:
-                moved = " · 마감이 바뀜" if c.get("status") == "changed" else ""
-                lines.append(f"- {c.get('id')} · {c.get('course') or ''} {c.get('title')} · 마감 {c.get('dueLocal')} 토론토{moved}")
+                moved = " · deadline changed" if c.get("status") == "changed" else ""
+                lines.append(f"- {c.get('id')} · {c.get('course') or ''} {c.get('title')} · due {c.get('dueLocal')} Toronto{moved}")
             blocks.append("\n".join(lines))
         if ASK_FIRST.search(query):
             pick = _matching(query, items)
@@ -314,13 +315,15 @@ def brief(client, query: str, session_id: str = "") -> str:
             lines = ["## All courses (made by code; compare every course before answering)"]
             for r in courses:
                 p = r.get("page") or {}
-                lines.append(f"- {p.get('title')}: {p.get('summary') or '(요약 없음)'}")
+                lines.append(f"- {p.get('title')}: {p.get('summary') or '(no summary)'}")
             blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
 
 def _date_forms(d: date) -> list[str]:
-    return [d.isoformat(), f"{d.month:02d}-{d.day:02d}", f"{d.month}/{d.day}", f"{d.month:02d}/{d.day:02d}",
+    # English answers write the month as a word: "December 5", "Dec 5", "5 Dec"
+    words = [f"{d:%B} {d.day}", f"{d:%b} {d.day}", f"{d.day} {d:%B}", f"{d.day} {d:%b}"]
+    return [*words, d.isoformat(), f"{d.month:02d}-{d.day:02d}", f"{d.month}/{d.day}", f"{d.month:02d}/{d.day:02d}",
             f"{d.month}월{d.day}일", f"{d.month}월 {d.day}일"]
 
 
@@ -333,5 +336,5 @@ def check(response_text: str, session_id: str = "") -> str | None:
     first = pending["first"]
     if any(f in response_text for f in _date_forms(first["date"])):
         return None
-    line = f"- 가장 가까운 항목: {_when(first)} · {first['what']} · {_left(first, pending['now'])}"
+    line = f"- Nearest item: {_when(first)} · {first['what']} · {_left(first, pending['now'])}"
     return response_text.rstrip() + "\n\n" + HEADING + "\n" + line

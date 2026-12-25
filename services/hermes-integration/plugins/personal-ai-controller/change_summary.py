@@ -3,13 +3,13 @@
 Kelly once answered "반영했어" without calling any tool. The footer is built from the post_tool_call records of this
 turn (turn_state.py), not from the model's text:
 - every personal_ai_* change that succeeded is listed (tool, action, short subject), and everything it removed on
-  the side ("지움(대체): 제목 날짜 시각", from the tool result: a replace, plan blocks dropped with a todo);
+  the side ("Removed (replaced): title date time", from the tool result: a replace, plan blocks dropped with a todo);
 - when the answer claims a change (반영했/추가했/넣었/…, added/updated/…) but nothing succeeded, a warning line;
 - otherwise nothing is added.
 
 Hermes hook `transform_llm_output` (agent/turn_finalizer.py `apply_llm_output_transform`): every registered
 callback runs, then the FIRST one that returns a string wins and the rest are dropped. The knowledge plugin's
-answer check (📌 저장소 기록) is such a callback too. So when this hook has a footer to add, it first runs the
+answer check (📌 From the notes) is such a callback too. So when this hook has a footer to add, it first runs the
 transform callbacks registered after it on the answer (in Hermes's order) and appends its footer to their result;
 the two notes then compose. The controller plugin is loaded at gateway start, the knowledge memory provider only
 when the first agent is built (agent.log), so this hook comes first.
@@ -117,10 +117,10 @@ def footer(writes: list[tuple[str, dict[str, Any]]], not_applied: list[tuple[str
         for line in (removed or [])[:MAX_REMOVED]:
             lines.append(f"- {line}")
         if removed and len(removed) > MAX_REMOVED:
-            # the side-effect lines are moves (바꿈/밀림/늘림…) as well as removals (지움…): say which (2026-11-26:
+            # the side-effect lines are moves (Changed/Moved/Extended…) as well as removals (Removed…): say which (2026-11-26:
             # "그 밖에 지운 것 20건" when nothing was deleted)
             rest = removed[MAX_REMOVED:]
-            deleted = sum(1 for line in rest if str(line).startswith("지움"))
+            deleted = sum(1 for line in rest if str(line).startswith(("Removed", "지움")))
             lines.append(f"- {len(rest)} more changes" + (f" ({deleted} of them removed)" if deleted else ""))
         return "\n".join(lines)
     unchanged = [x for x in not_applied if x[2] == "unchanged"]

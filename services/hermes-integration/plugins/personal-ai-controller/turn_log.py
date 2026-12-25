@@ -57,7 +57,7 @@ _SECRET_KEY = re.compile(r"(?i)^(?:code|key|cookie|authorization)$|password|pass
 _SECRET_TEXT = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{30,}|"
     r"xox[abprs]-[A-Za-z0-9-]{10,}|gsk_[A-Za-z0-9]{20,}|ya29\.[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+)")
-MASK = "[가림]"
+MASK = "[hidden]"
 LOGIN_TOOL = "personal_ai_worker_login"
 
 _lock = threading.Lock()
@@ -154,7 +154,7 @@ def judge(tool_name: str, args: Any, result: Any) -> dict[str, Any]:
     asked, now = (args or {}).get("settings"), data.get("settings")
     if turn_state.action_of(args) == "settings_update" and isinstance(asked, dict) and isinstance(now, dict):
         # The whole value after the change: a list can lose entries nobody mentioned (2026-11-26, travel pairs).
-        lines = [f"설정 {key} → {json.dumps(clean_value(now.get(key)), ensure_ascii=False)}" for key in asked] + lines
+        lines = [f"setting {key} → {json.dumps(clean_value(now.get(key)), ensure_ascii=False)}" for key in asked] + lines
     elif not flow:
         first = next((x.strip() for x in display.split("\n") if x.strip()), "")
         given = args if isinstance(args, dict) else {}

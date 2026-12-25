@@ -397,24 +397,24 @@ export function createOAuthServer(planner: Planner, notify: Notify, logger: ApiL
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { status: 'ok' });
-    if (req.method !== 'GET' || url.pathname !== '/oauth/callback') return page(res, 404, '찾을 수 없는 주소예요.');
+    if (req.method !== 'GET' || url.pathname !== '/oauth/callback') return page(res, 404, 'This address does not exist.');
     const state = url.searchParams.get('state') ?? '';
     const code = url.searchParams.get('code') ?? '';
     const denied = url.searchParams.get('error');
     if (denied) {
       logger.warn('Google sign-in was not completed', { error: denied.slice(0, 60) });
-      return page(res, 400, 'Google 연결을 취소했거나 권한을 주지 않았어요. 다시 하려면 Kelly에게 "캘린더 연결해줘"라고 보내주세요.');
+      return page(res, 400, 'The Google connection was cancelled or not allowed. To try again, tell Kelly "connect my calendar".');
     }
-    if (!/^[A-Za-z0-9_-]{20,100}$/.test(state) || !/^[A-Za-z0-9/._~-]{10,512}$/.test(code)) return page(res, 400, '잘못된 요청이에요.');
+    if (!/^[A-Za-z0-9_-]{20,100}$/.test(state) || !/^[A-Za-z0-9/._~-]{10,512}$/.test(code)) return page(res, 400, 'This request is not valid.');
     try {
       await planner.google.finish(state, code);
       logger.info('Google Calendar connected');
       await notify({ type: 'calendar', key: `calendar:connected:${Date.now()}`, calendar: { status: 'connected' } }).catch(() => undefined);
-      page(res, 200, '✅ Google Calendar가 연결됐어요. 이 창은 닫아도 돼요.');
+      page(res, 200, '✅ Google Calendar is connected. You can close this window.');
     } catch (error) {
       const message = (error as Error).message;
       logger.warn('Google Calendar connection failed', { error: message });
-      page(res, 400, `연결하지 못했어요: ${escapeHtml(message)}`);
+      page(res, 400, `Could not connect: ${escapeHtml(message)}`);
     }
   };
   return createServer((req, res) => void handle(req, res));

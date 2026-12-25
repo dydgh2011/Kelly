@@ -45,6 +45,13 @@ describe('plan messages', () => {
     assert.ok(week.length <= 2000);
   });
 
+  it('weekday names from the planner in English or Korean, nothing else', () => {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const days = names.map((weekday, i) => day({ date: `2026-11-${23 + i}`, weekday }));
+    assert.match(formatPlan(parsePlan({ kind: 'week', days, calendarConnected: true }), USER), /next week, Mon 11\/23–Sun 11\/29/);
+    assert.throws(() => parsePlan({ kind: 'today', days: [day({ weekday: 'Someday' })], calendarConnected: true }), /weekday/);
+  });
+
   it('overdue todos: one line, once per message, optional for older planners (2026-11-26)', () => {
     const overdue = [{ title: 'Art Technical Test', deadline: '2026-11-26', minutes: 120 }];
     for (const kind of ['today', 'proposal'] as const) {

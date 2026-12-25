@@ -346,13 +346,13 @@ export function createGateway(opts: GatewayOptions): Server {
     const day = dayIn(OWNER_TIME_ZONE, at);
     if (paidCap) {
       notifyOnce(`paid_cap:${day}`, { kind: 'paid_cap', spentUsd: Math.round(opts.store.paidSpend(at) * 100) / 100, capUsd: opts.paidDailyCapUsd });
-      throw new HttpError(429, 'paid_daily_cap', `오늘 유료 상한($${opts.paidDailyCapUsd})에 닿았어요. 내일 다시 무료로 시작해요.`);
+      throw new HttpError(429, 'paid_daily_cap', `Today's paid cap ($${opts.paidDailyCapUsd}) is reached. The free quota starts again tomorrow.`);
     }
     if (paidBlocked) {
       notifyOnce(`paid_needed:${day}`, { kind: 'paid_needed', alias, capUsd: opts.paidDailyCapUsd });
-      throw new HttpError(429, 'free_quota_exhausted', '무료 한도가 모두 찼어요. Discord에서 /ai-paid on 으로 오늘만 유료(nano)를 허용할 수 있어요.');
+      throw new HttpError(429, 'free_quota_exhausted', 'All free quotas are used up. In Discord, /ai-paid on allows paid AI (nano) for today only.');
     }
-    throw new HttpError(lastStatus === 429 ? 429 : 502, 'all_routes_failed', `모든 경로가 실패했어요 (${skipped.join(', ')})`);
+    throw new HttpError(lastStatus === 429 ? 429 : 502, 'all_routes_failed', `Every route failed (${skipped.join(', ')})`);
   };
 
   const usage = (query: URLSearchParams) => {

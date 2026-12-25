@@ -123,7 +123,7 @@ class ReplaceIntentTest(IncidentTurns):
         cases = [("2", True, None), ("2번", True, None), ("2 대체", True, None), ("대체해줘", True, None),
                  ("1", True, "keep both"), ("1 둘 다 두기", True, "keep both"), ("둘 다 둬", True, "keep both"),
                  ("샤워는 지우지 마", True, "keep both"), ("3", True, "another time"), ("다른 시간으로 해줘", True, "another time"),
-                 ("응", True, "1 둘 다 두기"), ("넣어줘", True, "1 둘 다 두기"),
+                 ("응", True, "1 keep both"), ("넣어줘", True, "1 keep both"),
                  ("대체해줘", False, "no replace=true"), ("2", False, "no replace=true"), ("바꿔줘", False, "no replace=true"),
                  ("3", False, "another time"),
                  ("1", False, None), ("응", False, None), ("중복되게해줘", False, None), ("그대로 두고 넣어", False, None)]
@@ -256,13 +256,13 @@ class FooterTest(IncidentTurns):
         self.assertIsNone(self.call(PLANNER, {**args, "confirmed_by_user": True, "replace": True}, result))
         out = self.footer()
         self.assertIn("- planner event_add: 가방 정리 2026-11-26 21:00 21:30", out)
-        self.assertIn("- 지움(대체): 샤워·저녁 2026-11-26 20:30-21:30 (change_id 494", out)
+        self.assertIn("- Removed (replaced): 샤워·저녁 2026-11-26 20:30-21:30 (change_id 494", out)
 
     def test_dropped_blocks_are_listed_too(self):
         self.turn("A3 끝냈어")
         todo = {"id": "t", "title": "A3", "droppedBlocks": [{"date": "2026-11-27", "start": "10:00", "end": "11:00", "title": "A3", "inCalendar": True}]}
         self.call(PLANNER, {"action": "todo_progress", "todo_id": "t", "done": True}, {"ok": True, "todo": todo})
-        self.assertIn("- 지움(할 일이 끝나거나 빠져서 초안에서 뺌): A3 2026-11-27 10:00-11:00", self.footer("끝냈어."))
+        self.assertIn("- Removed (todo finished or dropped, taken out of the draft): A3 2026-11-27 10:00-11:00", self.footer("끝냈어."))
 
 
 class FakeClient:
@@ -296,10 +296,10 @@ class PlannerClientTest(unittest.TestCase):
         out = run("event_add", client, **{k: v for k, v in INCIDENT_ADD.items() if k != "action"})
         message = out["error"]["message"]
         self.assertEqual(out["error"]["code"], "needs_confirmation")
-        self.assertIn("1 둘 다 두기", message)
-        self.assertIn("2 대체 (지움: 2026-11-26 20:30-21:30 샤워·저녁)", message)
-        self.assertIn("3 다른 시간", message)
-        self.assertTrue(planner_client.overlap_choices([{**SHOWER, "replaceable": False}])[1].startswith("2 대체 (지울 수 있는 것 없음"))
+        self.assertIn("1 keep both", message)
+        self.assertIn("2 replace (removes: 2026-11-26 20:30-21:30 샤워·저녁)", message)
+        self.assertIn("3 another time", message)
+        self.assertTrue(planner_client.overlap_choices([{**SHOWER, "replaceable": False}])[1].startswith("2 replace (nothing can be removed"))
 
     def test_replaced_items_show_the_change_id(self):
         event = {"id": "e", "title": "x", "when": "w", "category": "personal", "overlaps": [SHOWER], "replaced": [{**SHOWER, "changeId": 494}]}
@@ -317,13 +317,13 @@ class PlannerClientTest(unittest.TestCase):
         out = run("resolve_time", client, date="2026-11-26", anchor="before", anchor_event="샤워 저녁", anchor_offset=-10)
         self.assertTrue(out["ok"])
         self.assertEqual(client.calls[-1][1], "/planner/time/resolve?date=2026-11-26&anchor=before&event=%EC%83%A4%EC%9B%8C+%EC%A0%80%EB%85%81&offset=-10")
-        self.assertIn("20:30 = 집 도착 20:30 (19:50-20:30 이동 → 집 (10번)의 끝)", run("resolve_time", client, date="2026-11-26", anchor="arrive_home")["display"])
+        self.assertIn("20:30 = arriving home 20:30 (end of 이동 → 집 (10번) 19:50-20:30)", run("resolve_time", client, date="2026-11-26", anchor="arrive_home")["display"])
         self.assertEqual(run("resolve_time", client, date="2026-11-26", anchor="home")["error"]["code"], "usage_error")
         self.assertEqual(run("resolve_time", client, date="2026-11-26", anchor="now", anchor_offset=9999)["error"]["code"], "usage_error")
         alarm = run("remind_at", client, date="2026-11-26", anchor="arrive_home", text="가방에 손잡이 달라고")
         self.assertTrue(alarm["ok"])
         self.assertEqual(client.calls[-1][2], {"date": "2026-11-26", "text": "가방에 손잡이 달라고", "anchor": "arrive_home"})
-        self.assertIn("알림 예약함", alarm["display"])
+        self.assertIn("Reminder set", alarm["display"])
         self.assertEqual(run("remind_at", client, date="2026-11-26", time="21:00", anchor="now", text="x")["error"]["code"], "usage_error")
         self.assertEqual(run("remind_at", client, date="2026-11-26", time="21:00")["error"]["code"], "usage_error")
         run("remind_at", client, date="2026-11-26", time="21:00", text="약")
@@ -346,13 +346,13 @@ class PlannerClientTest(unittest.TestCase):
         out = run("remind_cancel", client, alarm_id=3)
         self.assertEqual(out["error"]["code"], "needs_confirmation")
         self.assertIn("alarm_id 3", out["error"]["message"])
-        self.assertIn("취소", run("remind_cancel", client, alarm_id=3, confirmed_by_user=True)["display"])
+        self.assertIn("Reminder cancelled", run("remind_cancel", client, alarm_id=3, confirmed_by_user=True)["display"])
         out = run("restore", client, change_id=494)
         self.assertEqual(out["error"]["code"], "needs_confirmation")
-        self.assertIn("다시 넣을 것: 샤워·저녁 · 11/26(목) 20:30–21:30 (일정, change_id 494)", out["error"]["message"])
+        self.assertIn("To put back: 샤워·저녁 · 11/26(목) 20:30–21:30 (event, change_id 494)", out["error"]["message"])
         self.assertEqual(client.calls[-1][2], {"dryRun": True})
         done = run("restore", client, change_id=494, confirmed_by_user=True)
-        self.assertIn("다시 넣음: 샤워·저녁", done["display"])
+        self.assertIn("Put back: 샤워·저녁", done["display"])
         self.assertEqual(client.calls[-1][2], {})
         self.assertEqual(run("restore", client, change_id="494")["error"]["code"], "usage_error")
 

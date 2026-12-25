@@ -9,7 +9,7 @@ import { torontoClock, ValidationError } from './format.js';
 const DISCORD_LIMIT = 2000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/;
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];      // as the planner sends them
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];      // older planner; it now sends WEEKDAYS_EN
 const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** Google's OAuth consent page only. */
 const GOOGLE_AUTH_URL = /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?[A-Za-z0-9._~%&=+:/-]{20,2000}$/;
@@ -109,7 +109,7 @@ export function parsePlan(value: unknown): PlanMessage {
   const days = list(p.days, 'plan.days', 14, (v, i) => {
     const d = obj(v, `plan.days[${i}]`, ['date', 'weekday', 'status', 'blocks', 'events', 'unscheduled', 'overdue']);
     if (typeof d.date !== 'string' || !DATE.test(d.date)) throw new ValidationError('day.date must be YYYY-MM-DD');
-    if (typeof d.weekday !== 'string' || !WEEKDAYS.includes(d.weekday)) throw new ValidationError('day.weekday is invalid');
+    if (typeof d.weekday !== 'string' || !(WEEKDAYS.includes(d.weekday) || WEEKDAYS_EN.includes(d.weekday))) throw new ValidationError('day.weekday is invalid');
     if (d.status !== 'none' && d.status !== 'draft' && d.status !== 'confirmed') throw new ValidationError('day.status is invalid');
     return {
       date: d.date,

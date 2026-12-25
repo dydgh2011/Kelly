@@ -320,17 +320,17 @@ def parse_report(task: dict[str, Any], host_workspaces: str = "") -> dict[str, A
 
 
 STATUS_KO = {
-    "queued": "대기 중 (워커가 가져가기 전)",
-    "running": "실행 중",
-    "cancel_requested": "취소 요청됨 (워커가 아직 중단을 확인하지 않음)",
-    "completed": "성공",
-    "failed": "실패",
-    "canceled": "취소됨",
+    "queued": "queued (no worker has taken it yet)",
+    "running": "running",
+    "cancel_requested": "cancel requested (the worker has not confirmed the stop yet)",
+    "completed": "succeeded",
+    "failed": "failed",
+    "canceled": "canceled",
 }
 
 
 def _run_ko(value: Any) -> str:
-    return "기본값(CLI)" if not value or value == CLI_DEFAULT else str(value)
+    return "default (CLI)" if not value or value == CLI_DEFAULT else str(value)
 
 
 def _run_choice(args: argparse.Namespace) -> dict[str, str]:
@@ -351,34 +351,34 @@ def _run_choice(args: argparse.Namespace) -> dict[str, str]:
 
 def user_report(view: dict[str, Any], report: dict[str, Any] | None = None, headline: str | None = None) -> str:
     """Fixed Korean report built only from controller facts, so the model can show it as is."""
-    none = "없음"
+    none = "none"
     lines = [headline] if headline else []
     lines += [
-        f"작업 ID: {view.get('id')}",
-        f"담당: {view.get('agent')} / 프로젝트: {view.get('projectId')}",
-        f"모델: {_run_ko(view.get('model'))} / effort: {_run_ko(view.get('effort'))}",
-        f"결과: {STATUS_KO.get(view.get('status'), view.get('status'))}" if view.get("finished")
-        else f"상태: {STATUS_KO.get(view.get('status'), view.get('status'))}",
+        f"Task ID: {view.get('id')}",
+        f"Agent: {view.get('agent')} / Project: {view.get('projectId')}",
+        f"Model: {_run_ko(view.get('model'))} / effort: {_run_ko(view.get('effort'))}",
+        f"Result: {STATUS_KO.get(view.get('status'), view.get('status'))}" if view.get("finished")
+        else f"Status: {STATUS_KO.get(view.get('status'), view.get('status'))}",
     ]
     if report and report.get("format") == "agent-worker/v1":
         files = report.get("changedFiles") or []
         lines += [
-            f"요약: {_clip(report.get('message'), 1200) or none}",
-            "변경 파일: " + (", ".join(f"{c.get('status')} {c.get('path')}" for c in files) if files else none),
-            f"Git 브랜치: {report.get('branch') or none}",
-            f"커밋: {report.get('commit') or none}" + ("   (에이전트 종료 후 Worker가 작업 브랜치에 커밋, 병합·푸시 없음)" if report.get("commit") else ""),
-            f"실행 시간: {report.get('durationSeconds')}초" if report.get("durationSeconds") is not None else f"실행 시간: {none}",
-            f"PC 경로: {report.get('hostPath') or none}",
-            "테스트: 작업 보고서에 테스트 결과 없음",
+            f"Summary: {_clip(report.get('message'), 1200) or none}",
+            "Changed files: " + (", ".join(f"{c.get('status')} {c.get('path')}" for c in files) if files else none),
+            f"Git branch: {report.get('branch') or none}",
+            f"Commit: {report.get('commit') or none}" + ("   (committed by the worker to the task branch after the agent ended; not merged or pushed)" if report.get("commit") else ""),
+            f"Run time: {report.get('durationSeconds')} s" if report.get("durationSeconds") is not None else f"Run time: {none}",
+            f"Path on this PC: {report.get('hostPath') or none}",
+            "Tests: no test results in the task report",
         ]
         errors = [str(e) for e in (report.get("workspaceError"), *(report.get("agentErrors") or [])) if e]
         if report.get("timedOut"):
-            errors.append("실행 시간 제한 초과")
+            errors.append("time limit exceeded")
         if not report.get("success") and (errors or report.get("stderrTail")):
             tail = (report.get("stderrTail") or "").strip().splitlines()[-3:]
-            lines.append("오류: " + "; ".join(errors + tail))
+            lines.append("Error: " + "; ".join(errors + tail))
     elif report:
-        lines.append(f"오류: {report.get('message')}")
+        lines.append(f"Error: {report.get('message')}")
     return "\n".join(lines)
 
 
@@ -449,8 +449,8 @@ def cmd_submit(client: Client, config: Config, args: argparse.Namespace) -> dict
             pass
     view = task_view(task)
     result = {"ok": True, "duplicate": duplicate, "task": view,
-              "userReport": user_report(view, headline="이미 같은 요청으로 등록된 작업입니다 (새로 만들지 않음)." if duplicate
-                                        else "작업을 등록했습니다.")}
+              "userReport": user_report(view, headline="This request is already registered as a task (no new one was made)." if duplicate
+                                        else "The task is registered.")}
     if duplicate:
         result["note"] = ("The same request was already submitted in the last few minutes; this is that existing task, "
                           "not a new one. Set new=true only if the user explicitly wants to run it again.")
@@ -563,14 +563,14 @@ def cmd_cancel(client: Client, config: Config, args: argparse.Namespace) -> dict
         "stopped": outcome == "canceled",
         "message": res.get("message"),
         "task": view,
-        "userReport": user_report(view, headline="작업을 취소했습니다." if outcome == "canceled"
-                                  else "취소를 요청했습니다. 아직 중단이 확인되지 않았습니다."),
+        "userReport": user_report(view, headline="The task is canceled." if outcome == "canceled"
+                                  else "Cancellation requested. The stop is not confirmed yet."),
         "note": None if outcome == "canceled" else
         "Not stopped yet: the worker stops the agent and confirms within about 10-20 seconds. Check status again before telling the user it is canceled.",
     }
 
 
-REVIEW_KO = {"awaiting_approval": "승인 대기", "approved": "승인됨", "rejected": "거부됨", "invalidated": "무효화됨"}
+REVIEW_KO = {"awaiting_approval": "awaiting approval", "approved": "approved", "rejected": "rejected", "invalidated": "invalidated"}
 
 
 def cmd_review(client: Client, config: Config, args: argparse.Namespace) -> dict[str, Any]:
@@ -579,18 +579,18 @@ def cmd_review(client: Client, config: Config, args: argparse.Namespace) -> dict
     review = d.get("review") or {}
     files = d.get("files") or []
     lines = [
-        f"작업 ID: {d.get('taskId')} / 프로젝트: {d.get('projectId')} / 담당: {d.get('agent')}",
-        f"기준 커밋: {d.get('baseSha')}",
-        f"결과 커밋: {d.get('headSha')}",
-        (f"변경: +{d.get('additions')} / -{d.get('deletions')} (파일 {len(files)}개)" if d.get('additions') is not None else f"변경: 줄 수 기록 없음 (파일 {len(files)}개, E-1 이전 작업)"),
+        f"Task ID: {d.get('taskId')} / Project: {d.get('projectId')} / Agent: {d.get('agent')}",
+        f"Base commit: {d.get('baseSha')}",
+        f"Result commit: {d.get('headSha')}",
+        (f"Changes: +{d.get('additions')} / -{d.get('deletions')} ({len(files)} files)" if d.get('additions') is not None else f"Changes: line counts not recorded ({len(files)} files, older task)"),
     ]
     for f in files[:30]:
-        flags = "".join([" [바이너리]" if f.get("binary") else "", " [민감 정보 의심, 내용 제외]" if f.get("sensitive") else ""])
+        flags = "".join([" [binary]" if f.get("binary") else "", " [may be sensitive, content left out]" if f.get("sensitive") else ""])
         counts = "" if f.get("binary") or f.get("additions") is None else f" (+{f.get('additions')}/-{f.get('deletions')})"
         lines.append(f"  {f.get('status')} {f.get('path')}{counts}{flags}")
-    lines.append(f"검토 상태: {REVIEW_KO.get(review.get('status'), review.get('status'))}")
-    lines.append("테스트: " + ("보고됨" if d.get("tests") else "작업 보고서에 테스트 결과 없음"))
-    lines.append("승인·거부는 관리자만 할 수 있습니다 (Hermes는 승인할 수 없음).")
+    lines.append(f"Review: {REVIEW_KO.get(review.get('status'), review.get('status'))}")
+    lines.append("Tests: " + ("reported" if d.get("tests") else "no test results in the task report"))
+    lines.append("Only the administrator can approve or reject (Hermes cannot).")
     patch = d.get("patch")
     return {
         "ok": True,
@@ -705,7 +705,7 @@ def cmd_defaults(client: Client, config: Config, args: argparse.Namespace) -> di
     _, _, page = client.request("GET", "/agent-defaults")
     items = [_defaults_view(i) for i in (page or {}).get("items", []) if isinstance(i, dict)]
     return {"ok": True, "defaults": items, "effortLevels": list(EFFORTS),
-            "userReport": "\n".join(f"{i['agent']}: 모델 {_run_ko(i['model'])} / effort {_run_ko(i['effort'])}" for i in items),
+            "userReport": "\n".join(f"{i['agent']}: model {_run_ko(i['model'])} / effort {_run_ko(i['effort'])}" for i in items),
             "note": "cli-default = the worker CLI's own default. One task can still ask for another model/effort (submit)."}
 
 
@@ -733,8 +733,8 @@ def cmd_defaults_set(client: Client, config: Config, args: argparse.Namespace) -
     _, _, item = client.request("POST", f"/agent-defaults/{args.agent}", change)
     view = _defaults_view(item or {})
     return {"ok": True, "defaults": view,
-            "userReport": f"{view['agent']} 기본값을 바꿨습니다: 모델 {_run_ko(view['model'])} / effort {_run_ko(view['effort'])}. "
-                          "새로 등록하는 작업부터 적용됩니다."}
+            "userReport": f"{view['agent']} default changed: model {_run_ko(view['model'])} / effort {_run_ko(view['effort'])}. "
+                          "It applies to tasks registered from now on."}
 
 
 COMMANDS = {

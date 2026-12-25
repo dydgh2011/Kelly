@@ -78,7 +78,7 @@ def takes_replace(tool_name: str, args: Any) -> bool:
 
 def _ask_numbers(reason: str) -> str:
     return ("BLOCKED (nothing was changed): " + reason + " Ask the owner to pick one answer and end your turn:\n"
-            "  1 둘 다 두기 (아무것도 지우지 않음)\n  2 대체 (겹치는 것을 지움 - 지울 목록을 보여 주기)\n  3 다른 시간\n"
+            "  1 keep both (nothing is removed)\n  2 replace (removes what overlaps - show the list)\n  3 another time\n"
             "Code reads the owner's reply. Do not say it is done.")
 
 
@@ -108,9 +108,9 @@ def check_replace(tool_name: str, args: Any, owner_message: str | None) -> tuple
                              "\") does not clearly say replace."), "blocked:unclear", intent)
     if said_replace:
         return ("BLOCKED (nothing was changed): the owner's answer (\"" + _short(owner_message) + "\") reads as replace "
-                "(지우고 대신 넣기), but this call has no replace=true. If that is what they meant, call again with the "
+                "(remove, then add instead), but this call has no replace=true. If that is what they meant, call again with the "
                 "same arguments, confirmed_by_user=true and replace=true. If you are not sure, ask the owner to answer "
-                "1 (둘 다 두기), 2 (대체) or 3 (다른 시간) and end your turn.", "blocked:replace-dropped", intent)
+                "1 (keep both), 2 (replace) or 3 (another time) and end your turn.", "blocked:replace-dropped", intent)
     if intent["move"] and not intent["keep"]:
         return ("BLOCKED (nothing was changed): the owner wants another time (\"" + _short(owner_message) + "\"), not "
                 "this time. Ask which time (or use resolve_time) and end your turn; never pick it yourself.",
@@ -368,12 +368,12 @@ def removed_lines(tool_name: str, data: Any) -> list[str]:
     for o in event.get("replaced") or []:
         if isinstance(o, dict):
             when = " ".join(x for x in (o.get("date"), f"{o.get('start')}-{o.get('end')}" if o.get("start") else None) if x)
-            ref = f" (change_id {o['changeId']}, restore로 되돌릴 수 있음)" if o.get("changeId") else ""
-            lines.append(f"지움(대체): {o.get('title')} {when}{ref}".replace("  ", " "))
+            ref = f" (change_id {o['changeId']}, restore puts it back)" if o.get("changeId") else ""
+            lines.append(f"Removed (replaced): {o.get('title')} {when}{ref}".replace("  ", " "))
     todo = data.get("todo") if isinstance(data.get("todo"), dict) else {}
     for b in todo.get("droppedBlocks") or []:
         if isinstance(b, dict):
-            lines.append(f"지움(할 일이 끝나거나 빠져서 초안에서 뺌): {b.get('title')} {b.get('date')} {b.get('start')}-{b.get('end')}")
+            lines.append(f"Removed (todo finished or dropped, taken out of the draft): {b.get('title')} {b.get('date')} {b.get('start')}-{b.get('end')}")
     return lines
 
 
@@ -510,7 +510,7 @@ OVERLAP_ACTIONS = frozenset({"event_add", "event_update", "block_add", "block_up
 def is_overlap_question(message: str | None) -> bool:
     """A planner needs_confirmation answer that is an overlap question (planner_client wording)."""
     text = message or ""
-    return "1 둘 다 두기" in text or "overlap" in text.lower() or "겹치는 것" in text
+    return "1 keep both" in text.lower() or "overlap" in text.lower() or "1 둘 다 두기" in text or "겹치는 것" in text
 
 
 # ---- minutes the owner said ("40분이 아닌 50분", "1시간 반", "30 min") ------------------------------------------
@@ -602,7 +602,7 @@ def derived_times(bases: Iterable[str], minutes: set[int]) -> set[str]:
 # ---- reality-changed results for the 🧾 footer ------------------------------------------------------------------
 
 FLOW_ACTIONS = frozenset({"item_update", "reflow", "retime_matching", "travel_set", "travel_apply"})
-_HOW = {"changed": "바꿈", "moved": "밀림", "shrunk": "줄임", "extended": "늘림"}
+_HOW = {"changed": "Changed", "moved": "Moved", "shrunk": "Shortened", "extended": "Extended"}
 
 
 def flow_lines(tool_name: str, args: Any, data: Any) -> list[str]:
@@ -614,19 +614,19 @@ def flow_lines(tool_name: str, args: Any, data: Any) -> list[str]:
     if action == "undo":
         for u in data.get("undone") or []:
             if isinstance(u, dict):
-                lines.append(f"되돌림: {u.get('title')} {u.get('from')} → {u.get('to')}")
+                lines.append(f"Undone: {u.get('title')} {u.get('from')} → {u.get('to')}")
         return lines
     if action not in FLOW_ACTIONS:
         return []
     if action == "travel_set" and data.get("settingsChanged"):
-        lines.append(f"이동 시간: {data.get('from')} ↔ {data.get('to')} {data.get('before')}분 → {data.get('minutes')}분")
+        lines.append(f"Travel time: {data.get('from')} ↔ {data.get('to')} {data.get('before')} min → {data.get('minutes')} min")
     for c in data.get("changes") or []:
         if isinstance(c, dict) and isinstance(c.get("from"), dict) and isinstance(c.get("to"), dict):
             lines.append(f"{_HOW.get(c.get('how'), c.get('how'))}: {str(c.get('date', ''))[5:]} {c.get('title')} "
                          f"{c['from'].get('start')}-{c['from'].get('end')} → {c['to'].get('start')}-{c['to'].get('end')}")
     for n in data.get("notFitted") or []:
         if isinstance(n, dict):
-            lines.append(f"못 옮김(그대로 둠): {str(n.get('date', ''))[5:]} {n.get('title')} {n.get('start')}-{n.get('end')}")
+            lines.append(f"Could not move (kept): {str(n.get('date', ''))[5:]} {n.get('title')} {n.get('start')}-{n.get('end')}")
     if data.get("batch") and (lines or data.get("changes")):
-        lines.append(f"되돌리기: '되돌려줘' (batch {str(data['batch'])[:8]})")
+        lines.append(f"To undo: say 'undo' (batch {str(data['batch'])[:8]})")
     return lines

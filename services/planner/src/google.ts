@@ -138,13 +138,13 @@ export const CATEGORY_COLOR: Record<Category, string> = {
   birthday: '4', // Flamingo: birthdays, anniversaries
 };
 export const CATEGORY_LABEL: Record<Category, string> = {
-  class: '수업',
-  study: '공부',
-  task: '할 일',
-  deadline: '마감',
-  routine: '루틴',
-  personal: '개인',
-  birthday: '생일·기념일',
+  class: 'class',
+  study: 'study',
+  task: 'todo',
+  deadline: 'deadline',
+  routine: 'routine',
+  personal: 'personal',
+  birthday: 'birthday',
 };
 const COLOR_CATEGORY = Object.fromEntries(Object.entries(CATEGORY_COLOR).map(([k, v]) => [v, k])) as Record<string, Category>;
 
@@ -354,7 +354,7 @@ export function toEvent(item: Record<string, any>): CalendarEvent {
   return {
     id: String(item.id),
     status: String(item.status ?? 'confirmed'),
-    summary: typeof item.summary === 'string' ? item.summary : '(제목 없음)',
+    summary: typeof item.summary === 'string' ? item.summary : '(no title)',
     start: allDay ? null : String(item.start.dateTime),
     end: allDay ? null : String(item.end?.dateTime ?? item.start.dateTime),
     allDay,

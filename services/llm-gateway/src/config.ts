@@ -71,15 +71,15 @@ export interface PoolDef {
 
 export const POOLS: Record<string, PoolDef> = {
   'openai-shared-small': {
-    id: 'openai-shared-small', label: 'OpenAI 무료 (mini/nano)', resetTimeZone: 'UTC',
+    id: 'openai-shared-small', label: 'OpenAI free (mini/nano)', resetTimeZone: 'UTC',
     tokensPerDay: 2_500_000, requestsPerDay: null, stopAt: 0.8,
   },
   'gemini-flash-lite': {
-    id: 'gemini-flash-lite', label: 'Gemini 3.5 Flash-Lite 무료', resetTimeZone: 'America/Los_Angeles',
+    id: 'gemini-flash-lite', label: 'Gemini 3.5 Flash-Lite free', resetTimeZone: 'America/Los_Angeles',
     tokensPerDay: null, requestsPerDay: 500, stopAt: 0.96,
   },
   'groq-gpt-oss-20b': {
-    id: 'groq-gpt-oss-20b', label: 'Groq gpt-oss-20b 무료', resetTimeZone: 'UTC',
+    id: 'groq-gpt-oss-20b', label: 'Groq gpt-oss-20b free', resetTimeZone: 'UTC',
     tokensPerDay: 200_000, requestsPerDay: 1000, stopAt: 0.9,
   },
 };
@@ -96,7 +96,7 @@ export interface RouteDef {
 
 export const ALIASES: Record<string, { description: string; routes: RouteDef[]; explicitPaid?: boolean }> = {
   kelly: {
-    description: 'Kelly 대화와 도구 사용',
+    description: 'Kelly: conversation and tools',
     routes: [
       { provider: 'codex', model: 'gpt-6-luna' },
       { provider: 'openai-public', model: 'gpt-5.4-mini', pool: 'openai-shared-small' },
@@ -106,7 +106,7 @@ export const ALIASES: Record<string, { description: string; routes: RouteDef[]; 
     ],
   },
   'kelly-aux': {
-    description: '제목, 대화 압축, 짧은 요약·분류',
+    description: 'Titles, conversation compression, short summaries and sorting',
     routes: [
       { provider: 'groq', model: 'openai/gpt-oss-20b', pool: 'groq-gpt-oss-20b', maxPromptTokens: 6000 },
       { provider: 'gemini', model: 'gemini-3.5-flash-lite', pool: 'gemini-flash-lite' },
@@ -114,14 +114,14 @@ export const ALIASES: Record<string, { description: string; routes: RouteDef[]; 
     ],
   },
   batch: {
-    description: '밤 정리, 문제 만들기 같은 백그라운드 작업 (대화용 OpenAI 무료 한도는 쓰지 않음)',
+    description: 'Background work such as the nightly review and making questions (never uses the OpenAI free quota for conversations)',
     routes: [
       { provider: 'gemini', model: 'gemini-3.5-flash-lite', pool: 'gemini-flash-lite' },
       { provider: 'groq', model: 'openai/gpt-oss-20b', pool: 'groq-gpt-oss-20b', maxPromptTokens: 6000 },
     ],
   },
   private: {
-    description: '민감한 내용 (주인이 직접 고를 때만, OpenAI Private 유료)',
+    description: 'Sensitive content (only when picked by the owner; OpenAI Private, paid)',
     routes: [{ provider: 'openai-private', model: 'gpt-5.4-nano', paid: true }],
     explicitPaid: true,
   },

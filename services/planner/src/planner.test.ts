@@ -287,10 +287,10 @@ describe('proposal checks', () => {
       { ...item('MAT301 LEC', '2026-12-10', '11:00', '12:00', 'Room 345'), category: 'class' },
     ];
     const w = planChecks(items, existing, [{ title: 'MAT301 Weekly HW & PCRA', deadline: '2026-12-08' }], { ...s, protectedEvents: [...s.protectedEvents, 'ART147'] });
-    assert.ok(w.some((x) => x.includes('꼭 지켜야 하는 일정 "STA301H5 Final Exam"')), w.join('\n'));
-    assert.ok(w.some((x) => x.includes('이동에 90분이 필요한데 60분뿐')), w.join('\n'));
-    assert.ok(w.some((x) => x.includes('막차(22:00) 뒤에')), w.join('\n'));
-    assert.ok(w.some((x) => x.includes('수면 시간')), w.join('\n'));
+    assert.ok(w.some((x) => x.includes('overlaps "STA301H5 Final Exam" (17:00-20:00), which must be kept')), w.join('\n'));
+    assert.ok(w.some((x) => x.includes('travel needs 90 min but there are only 60')), w.join('\n'));
+    assert.ok(w.some((x) => x.includes('after the last bus (22:00)')), w.join('\n'));
+    assert.ok(w.some((x) => x.includes('sleep time')), w.join('\n'));
     assert.ok(w.some((x) => x.includes('MAT301 Weekly HW & PCRA')), w.join('\n'));
     assert.ok(!w.some((x) => x.includes('MAT301 LEC')), 'unattended classes are ignored');
   });
@@ -547,13 +547,13 @@ describe('Managed calendar', () => {
     cal.add('STA301 지난 시험 ① (시간 재기)', '2026-12-05', '09:00', '10:15', { category: 'study' });
     cal.add('이동 → Lakeside (시험 1시간 전 출발)', '2026-12-16', '08:00', '08:40', { category: 'routine' });
     // added by hand earlier with the same title: adopted, not duplicated
-    const manual = await planner.addEvent({ title: '시험(이날): STA301 기말 17:00–20:00', date: '2026-12-10', allDay: true, category: 'class' }, 'hermes');
+    const manual = await planner.addEvent({ title: 'Exam (this day): STA301 final 17:00–20:00', date: '2026-12-10', allDay: true, category: 'class' }, 'hermes');
 
     await jobs.tick();
     const markers = () => [...cal.events.values()].filter((e) => e.examSourceId);
     assert.deepEqual(markers().map((e) => [e.summary, e.date]).sort(), [
-      ['시험(이날): MAT301 퀴즈 7 09:00–09:30', '2026-11-30'],
-      ['시험(이날): STA301 기말 17:00–20:00', '2026-12-10'],
+      ['Exam (this day): MAT301 quiz 7 09:00–09:30', '2026-11-30'],
+      ['Exam (this day): STA301 final 17:00–20:00', '2026-12-10'],
     ]);
     assert.equal(cal.events.get(manual.id)!.examSourceId, sta, 'the hand-made marker is adopted');
     assert.equal(await planner.syncExamMarkers(), 0, 'nothing to do the second time');
@@ -563,7 +563,7 @@ describe('Managed calendar', () => {
     await planner.updateEvent(sta, { date: '2026-12-11', start: '09:00', end: '12:00' }, 'hermes');
     await planner.removeEvent(quiz, {}, 'hermes');
     await planner.syncExamMarkers();
-    assert.deepEqual(markers().map((e) => [e.summary, e.date]), [['시험(이날): STA301 기말 09:00–12:00', '2026-12-11']]);
+    assert.deepEqual(markers().map((e) => [e.summary, e.date]), [['Exam (this day): STA301 final 09:00–12:00', '2026-12-11']]);
     assert.ok(planner.changes().some((c) => c.entity === 'exam_marker' && c.action === 'remove'));
     assert.ok(planner.changes().some((c) => c.entity === 'exam_marker' && c.action === 'adopt'));
   });
@@ -574,7 +574,7 @@ describe('Managed calendar', () => {
     assert.equal(await planner.syncDeadlines(), 1);
     assert.equal(await planner.syncDeadlines(), 0, 'nothing to do when unchanged');
     const marker = () => [...cal.events.values()].find((e) => e.deadlineTodoId === t.id);
-    assert.deepEqual([marker()!.summary, marker()!.date, marker()!.category, marker()!.allDay], ['마감(이날까지): 보고서', '2026-11-27', 'deadline', true]);
+    assert.deepEqual([marker()!.summary, marker()!.date, marker()!.category, marker()!.allDay], ['Due (by this day): 보고서', '2026-11-27', 'deadline', true]);
     planner.updateTodo(t.id, { deadline: '2026-11-30' }, 'hermes');
     await planner.syncDeadlines();
     assert.equal(marker()!.date, '2026-11-30');
@@ -605,9 +605,9 @@ describe('Managed calendar', () => {
     assert.deepEqual(
       all.items.map((i) => [i.calendar, i.title, i.when, i.hint]),
       [
-        ['Classes', 'CSC303 LEC0101', '매주 화·목 10:00–11:00 (9/8(화)부터, 12/9까지)', 'class'],
-        ['Classes', 'Office hours', '11/25(수) 15:00–16:00', 'class'],
-        ['Rountine', 'Gym', '매주 화·수·목 19:00–21:00 (9/22(화)부터)', 'routine'],
+        ['Classes', 'CSC303 LEC0101', 'every Tue·Thu 10:00–11:00 (from 9/8(Tue), until 12/9)', 'class'],
+        ['Classes', 'Office hours', '11/25(Wed) 15:00–16:00', 'class'],
+        ['Rountine', 'Gym', 'every Tue·Wed·Thu 19:00–21:00 (from 9/22(Tue))', 'routine'],
       ],
     );
     assert.deepEqual(planner.referenceSearch({ text: 'gym' }).items.map((i) => i.title), ['Gym']);
@@ -631,9 +631,9 @@ describe('Managed calendar', () => {
     );
     assert.equal(a.code, 'A');
     assert.deepEqual(a.items.map((i) => [i.n, i.when]), [
-      [1, '매주 월·수·금 07:00–08:00 (11/23(월)부터)'],
-      [2, '매일 07:30–08:00 (11/23(월)부터)'],
-      [3, '매달 21일 종일 (11/21(토)부터)'],
+      [1, 'every Mon·Wed·Fri 07:00–08:00 (from 11/23(Mon))'],
+      [2, 'every day 07:30–08:00 (from 11/23(Mon))'],
+      [3, 'every month on day 21 all day (from 11/21(Sat))'],
     ]);
     assert.equal(a.warnings.length, 1, '헬스 and 아침 식사 overlap');
     assert.throws(() => planner.createProposal({ title: 'x', items: [{ title: 'y', date: '2026-11-23', start: '07:00', end: '08:00', category: 'deadline' }] }, 'hermes'), /items\[1\]: category/);
@@ -647,9 +647,9 @@ describe('Managed calendar', () => {
       'hermes',
     );
     assert.deepEqual(edited.items.map((i) => [i.n, i.title, i.when]), [
-      [1, '헬스', '매주 월·수·금 06:00–07:00 (11/23(월)부터)'],
-      [3, '월세', '매달 21일 종일 (11/21(토)부터)'],
-      [4, '장보기', '2주마다 토 10:00–11:00 (11/28(토)부터)'],
+      [1, '헬스', 'every Mon·Wed·Fri 06:00–07:00 (from 11/23(Mon))'],
+      [3, '월세', 'every month on day 21 all day (from 11/21(Sat))'],
+      [4, '장보기', 'every 2 weeks Sat 10:00–11:00 (from 11/28(Sat))'],
     ]);
     assert.deepEqual(edited.warnings, []);
     assert.equal(cal.events.size, 0, 'drafts are not in the calendar');
@@ -672,14 +672,14 @@ describe('Managed calendar', () => {
       const e = await planner.addEvent({ title: 't', date: '2026-11-24', start: '10:00', end: '11:00', category: 'personal', ...body }, 'hermes');
       return [cal.events.get(e.id)!.recurrence?.[0], e.when];
     };
-    assert.deepEqual(await add({ repeat: 'daily', interval: 3, count: 10 }), ['RRULE:FREQ=DAILY;INTERVAL=3;COUNT=10', '3일마다 10:00–11:00 (11/24(화)부터, 10회)']);
-    assert.deepEqual(await add({ repeat: 'weekly', interval: 3, repeatDays: ['TU'] }), ['RRULE:FREQ=WEEKLY;BYDAY=TU;INTERVAL=3', '3주마다 화 10:00–11:00 (11/24(화)부터)']);
-    assert.deepEqual(await add({ repeat: 'monthly', monthlyBy: 'weekday' }), ['RRULE:FREQ=MONTHLY;BYDAY=-1TU', '매달 마지막 화요일 10:00–11:00 (11/24(화)부터)']);
+    assert.deepEqual(await add({ repeat: 'daily', interval: 3, count: 10 }), ['RRULE:FREQ=DAILY;INTERVAL=3;COUNT=10', 'every 3 days 10:00–11:00 (from 11/24(Tue), 10 times)']);
+    assert.deepEqual(await add({ repeat: 'weekly', interval: 3, repeatDays: ['TU'] }), ['RRULE:FREQ=WEEKLY;BYDAY=TU;INTERVAL=3', 'every 3 weeks Tue 10:00–11:00 (from 11/24(Tue))']);
+    assert.deepEqual(await add({ repeat: 'monthly', monthlyBy: 'weekday' }), ['RRULE:FREQ=MONTHLY;BYDAY=-1TU', 'every month last Tue 10:00–11:00 (from 11/24(Tue))']);
     assert.deepEqual(await add({ date: '2026-11-10', repeat: 'monthly', monthlyBy: 'weekday', interval: 2, until: '2027-06-30' }), [
       'RRULE:FREQ=MONTHLY;BYDAY=2TU;INTERVAL=2;UNTIL=20270701T035959Z',
-      '2달마다 둘째 화요일 10:00–11:00 (11/10(화)부터, 2027/6/30까지)',
+      'every 2 months 2nd Tue 10:00–11:00 (from 11/10(Tue), until 2027/6/30)',
     ]);
-    assert.deepEqual(await add({ repeat: 'yearly', interval: 4 }), ['RRULE:FREQ=YEARLY;INTERVAL=4', '4년마다 11/24 10:00–11:00 (11/24(화)부터)']);
+    assert.deepEqual(await add({ repeat: 'yearly', interval: 4 }), ['RRULE:FREQ=YEARLY;INTERVAL=4', 'every 4 years 11/24 10:00–11:00 (from 11/24(Tue))']);
     await assert.rejects(planner.addEvent({ title: 't', date: '2026-11-24', start: '10:00', end: '11:00', category: 'personal', repeat: 'daily', until: '2026-12-01', count: 3 }, 'hermes'), /until or count/);
     await assert.rejects(planner.addEvent({ title: 't', date: '2026-11-24', start: '10:00', end: '11:00', category: 'personal', interval: 2 }, 'hermes'), /only go with a repeat/);
 
@@ -1167,9 +1167,9 @@ describe('Review fixes 2 (2026-11-26)', () => {
     const a = await planner.agenda();
     assert.deepEqual(a.items.map((i) => [i.kind, i.date, i.label ?? i.title]), [
       ['overdue', '2026-11-20', 'Art Technical Test'],
-      ['exam', '2026-11-30', 'MAT301 퀴즈 7 09:00–09:30'],
+      ['exam', '2026-11-30', 'MAT301 quiz 7 09:00–09:30'],
       ['deadline', '2026-12-01', 'HW#4'],
-      ['exam', '2026-12-10', 'STA301 기말 17:00–20:00'],
+      ['exam', '2026-12-10', 'STA301 final 17:00–20:00'],
     ]);
     assert.equal(a.items[3].daysLeft, 19);
     assert.equal((await planner.agenda(90)).items.at(-1)!.title, 'CSC302H5 Final Exam');
@@ -1419,7 +1419,7 @@ describe('Reality changed (2026-11-26)', () => {
   function realDay(cal: FakeCalendar): Record<string, string> {
     const ids: Record<string, string> = {};
     const add = (title: string, start: string, end: string, extra: Partial<CalendarEvent>) => (ids[title] = cal.add(title, D, start, end, extra));
-    cal.add('마감(이날까지): Art Technical Test', D, '00:00', '00:00', { allDay: true, date: D, endDate: '2026-11-27', start: null, end: null, category: 'deadline', deadlineTodoId: 't1' });
+    cal.add('Due (by this day): Art Technical Test', D, '00:00', '00:00', { allDay: true, date: D, endDate: '2026-11-27', start: null, end: null, category: 'deadline', deadlineTodoId: 't1' });
     add('기상·준비·아침', '06:00', '07:00', { location: '집', category: 'routine' });
     add('LeetCode 1문제 (집)', '07:00', '07:30', { location: '집', category: 'task' });
     add('이동 → Northgate Main · 뉴스 퀘스트', '07:30', '09:00', { category: 'routine' });

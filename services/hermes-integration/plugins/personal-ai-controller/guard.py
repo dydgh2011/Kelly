@@ -381,7 +381,7 @@ FIRST_CHECK_MESSAGE = (
     "follows should move too, use item_update instead (code moves what follows).")
 OVERLAP_MESSAGE = (
     "BLOCKED (nothing was changed): this change overlaps what is already planned and the owner has not said what to do "
-    "with the overlap. Show the list and the numbered choices (1 둘 다 두기 / 2 대체 / 3 다른 시간) and end your turn; "
+    "with the overlap. Show the list and the numbered choices (1 keep both / 2 replace / 3 another time) and end your turn; "
     "code reads the answer. If what follows should simply move later, use item_update (code moves it).")
 
 

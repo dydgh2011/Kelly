@@ -114,12 +114,15 @@ async function chat(body: Record<string, unknown>, key = KEYS.hermes): Promise<{
 const hello = { messages: [{ role: 'user', content: '안녕' }] };
 
 function fillPool(pool: string, provider: ProviderId, model: string, tokens: number, requests = 1) {
+  // One transaction: on Docker's disk every single write waits about 90 ms, and 481 of them timed the build out.
+  store.db.exec('BEGIN');
   for (let i = 0; i < requests; i++) {
     store.record({
       at: clock, client: 'hermes', alias: 'kelly', provider, model, pool, paid: false, status: 200, outcome: 'ok',
       promptTokens: i === 0 ? tokens : 0, cachedTokens: 0, completionTokens: 0, costUsd: 0, listCostUsd: 0, latencyMs: 1, error: null,
     });
   }
+  store.db.exec('COMMIT');
 }
 
 describe('the main model (Codex) and its backups', () => {

@@ -93,10 +93,10 @@ class ToolTest(unittest.TestCase):
         out = self.planner(action="day", date="2026-11-23")
         self.assertTrue(out["ok"])
         self.assertEqual(out["display"].splitlines(), [
-            "2026-11-23(월) 초안(미확정)",
-            "  [마감·이날까지] 종일 마감: 보고서",
-            "  [계획·공부] 07:00-08:30 알고리즘 과제 (block_id 11111111-1111-4111-8111-111111111111)",
-            "  [수업] 09:00-11:00 CSC303 (event_id lec1_20261123T140000Z, 반복)",
+            "2026-11-23(월) draft (not confirmed)",
+            "  [due by this day] all day 마감: 보고서",
+            "  [plan·study] 07:00-08:30 알고리즘 과제 (block_id 11111111-1111-4111-8111-111111111111)",
+            "  [class] 09:00-11:00 CSC303 (event_id lec1_20261123T140000Z, repeating)",
         ])
         self.assertEqual(self.mock.planner_calls[-1][:2], ("GET", "/planner/day?date=2026-11-23"))
 
@@ -120,7 +120,7 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(self.planner(action="settings_update", settings={"token": "x"})["error"]["code"], "usage_error")
         self.assertFalse(getattr(self.mock, "planner_calls", []))
         added = self.planner(action="todo_add", title="보고서", estimate_minutes=90, deadline="2026-11-30")
-        self.assertIn("마감 2026-11-30", added["display"])
+        self.assertIn("due 2026-11-30", added["display"])
         self.assertEqual(self.mock.planner_calls[-1][2], {"title": "보고서", "estimateMinutes": 90, "deadline": "2026-11-30"})
 
     def test_planner_fixed_events_and_import(self):
@@ -144,7 +144,7 @@ class ToolTest(unittest.TestCase):
         self.assertTrue(self.planner(action="event_remove", event_id="evt123abc", scope="series", confirmed_by_user=True)["ok"])
         self.assertEqual(self.mock.planner_calls[-1][1:], ("/planner/events/evt123abc/remove", {"scope": "series"}))
 
-        self.assertEqual(self.planner(action="reference_sync", calendars=["Classes"])["display"], "Classes: 26개 (반복 26개)")
+        self.assertEqual(self.planner(action="reference_sync", calendars=["Classes"])["display"], "Classes: 26 events (26 repeating)")
         found = self.planner(action="reference_search", text="gym", calendar_name="Rountine")
         self.assertEqual(found["display"], "[Rountine] Gym · 매주 화·수·목 19:00–21:00")
         self.assertEqual(self.mock.planner_calls[-1][2], {"text": "gym", "calendar": "Rountine"})
@@ -154,13 +154,13 @@ class ToolTest(unittest.TestCase):
         asked = self.planner(**args)
         self.assertEqual(asked["error"]["code"], "needs_confirmation")
         self.assertIn("07:00-08:30 알고리즘 과제", asked["error"]["message"])
-        self.assertIn("09:00-11:00 CSC303 (그대로 둠", asked["error"]["message"])
+        self.assertIn("09:00-11:00 CSC303 (Kept", asked["error"]["message"])
         self.assertTrue(all(c[2].get("dryRun") for c in self.mock.planner_calls), "nothing written before the answer")
         done = self.planner(**args, replace=True, confirmed_by_user=True)
         self.assertTrue(done["ok"])
         self.assertEqual(self.mock.planner_calls[-1][2]["replace"], True)
-        self.assertIn("대체해서 지운 것", done["display"])
-        self.assertIn("아직 겹치는 것:\n  09:00-11:00 CSC303", done["display"])
+        self.assertIn("Removed by the replace", done["display"])
+        self.assertIn("Still overlapping:\n  09:00-11:00 CSC303", done["display"])
         # no overlap: written at once; all-day: no preview
         self.assertTrue(self.planner(action="event_add", title="치과", date="2026-11-24", start="15:00", end="16:00", category="personal")["ok"])
         n = len(self.mock.planner_calls)
@@ -200,7 +200,7 @@ class ToolTest(unittest.TestCase):
             {"title": "헬스", "date": "2026-11-23", "start": "07:00", "end": "08:00", "category": "routine",
              "repeat": "weekly", "repeat_days": ["MO", "WE", "FR"], "interval": 1}])
         self.assertTrue(made["ok"])
-        self.assertIn("A-1 [루틴] 헬스 · 매주 월·수·금 07:00–08:00", made["display"])
+        self.assertIn("A-1 [routine] 헬스 · 매주 월·수·금 07:00–08:00", made["display"])
         self.assertEqual(self.mock.planner_calls[-1][2]["items"][0]["repeatDays"], ["MO", "WE", "FR"], "snake_case is renamed for the planner")
         for bad in ([{"title": "x", "date": "2026-11-23", "start": "07:00", "end": "08:00", "category": "routine", "colour": "red"}],
                     [{"title": "x", "date": "2026-11-23", "category": "routine"}],
@@ -251,30 +251,30 @@ class ToolTest(unittest.TestCase):
         post = [r for r in self.mock.requests if r["method"] == "POST"][0]
         self.assertEqual(json.loads(post["body"]), {"agent": "codex", "projectId": "sandbox", "instruction": text.strip()})
         self.assertNotIn("Authorization", post["headers"])
-        self.assertIn("작업을 등록했습니다.", out["userReport"])
+        self.assertIn("The task is registered.", out["userReport"])
         self.assertIn(out["task"]["id"], out["userReport"])
         again = self.tool(action="submit", agent="codex", project_id="sandbox", instruction=text)
         self.assertTrue(again["duplicate"])
-        self.assertIn("새로 만들지 않음", again["userReport"])
+        self.assertIn("no new one was made", again["userReport"])
 
     def test_user_report_contains_only_reported_facts(self):
         from test_controller import worker_report
         task = self.mock.add("claude", "x", status="completed")
         task["result"] = worker_report(task["id"], "claude", "completed")
         text = self.tool(action="result", task_id=task["id"])["userReport"]
-        for expected in [f"작업 ID: {task['id']}", "결과: 성공", "변경 파일: A index.html", f"Git 브랜치: claude/task-{task['id']}",
-                         "커밋: def123", "실행 시간: 12.3초", "테스트: 작업 보고서에 테스트 결과 없음",
-                         f"PC 경로: D:\personal_ai\workspaces\claude\.worktrees\{task['id']}"]:
+        for expected in [f"Task ID: {task['id']}", "Result: succeeded", "Changed files: A index.html", f"Git branch: claude/task-{task['id']}",
+                         "Commit: def123", "Run time: 12.3 s", "Tests: no test results in the task report",
+                         f"Path on this PC: D:\personal_ai\workspaces\claude\.worktrees\{task['id']}"]:
             self.assertIn(expected, text)
-        self.assertNotIn("오류", text)
+        self.assertNotIn("Error", text)
         failed = self.mock.add("codex", "y", status="failed")
         failed["error"] = worker_report(failed["id"], "codex", "failed", workspaceError="commit failed")
         text = self.tool(action="result", task_id=failed["id"])["userReport"]
-        self.assertIn("결과: 실패", text)
-        self.assertIn("오류: commit failed", text)
+        self.assertIn("Result: failed", text)
+        self.assertIn("Error: commit failed", text)
         running = self.mock.add("codex", "z", status="running")
-        self.assertIn("상태: 실행 중", self.tool(action="status", task_id=running["id"])["userReport"])
-        self.assertIn("아직 중단이 확인되지 않았습니다", self.tool(action="cancel", task_id=running["id"])["userReport"])
+        self.assertIn("Status: running", self.tool(action="status", task_id=running["id"])["userReport"])
+        self.assertIn("The stop is not confirmed yet", self.tool(action="cancel", task_id=running["id"])["userReport"])
 
     def test_submit_validation(self):
         self.assertEqual(self.tool(action="submit", agent="claude", project_id="secret-repo", instruction="x")["error"]["code"],
@@ -288,11 +288,11 @@ class ToolTest(unittest.TestCase):
         posts = lambda: [json.loads(r["body"]) for r in self.mock.requests if r["method"] == "POST"]  # noqa: E731
         plain = self.tool(action="submit", agent="claude", project_id="sandbox", instruction="a")
         self.assertNotIn("model", posts()[-1])
-        self.assertIn("모델: 기본값(CLI) / effort: 기본값(CLI)", plain["userReport"])
+        self.assertIn("Model: default (CLI) / effort: default (CLI)", plain["userReport"])
         once = self.tool(action="submit", agent="claude", project_id="sandbox", instruction="a", model="opus", effort="high")
         self.assertFalse(once["duplicate"], "another model is another request")
         self.assertEqual(posts()[-1], {"agent": "claude", "projectId": "sandbox", "instruction": "a", "model": "opus", "effort": "high"})
-        self.assertIn("모델: opus / effort: high", once["userReport"])
+        self.assertIn("Model: opus / effort: high", once["userReport"])
         for bad in ({"model": "--dangerously-skip-permissions"}, {"effort": "ultra"}):
             out = self.tool(action="submit", agent="claude", project_id="sandbox", instruction="b", **bad)
             self.assertEqual(out["error"]["code"], "usage_error", bad)
@@ -304,11 +304,11 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(len(posts()), sent, "nothing sent without the owner's OK, an agent and a value")
         out = self.tool(action="set_default", agent="codex", model="gpt-6.1-sol", effort="xhigh", confirmed_by_user=True)
         self.assertTrue(out["ok"], out)
-        self.assertIn("codex 기본값을 바꿨습니다: 모델 gpt-6.1-sol / effort xhigh", out["userReport"])
+        self.assertIn("codex default changed: model gpt-6.1-sol / effort xhigh", out["userReport"])
         self.tool(action="set_default", agent="codex", model="cli-default", confirmed_by_user=True)
         self.assertEqual(posts()[-1], {"model": None})
         shown = self.tool(action="defaults")
-        self.assertIn("codex: 모델 기본값(CLI) / effort xhigh", shown["userReport"])
+        self.assertIn("codex: model default (CLI) / effort xhigh", shown["userReport"])
         task = self.tool(action="submit", agent="codex", project_id="sandbox", instruction="c")["task"]
         self.assertEqual((task["model"], task["effort"]), ("cli-default", "xhigh"))
 
@@ -350,9 +350,9 @@ class ToolTest(unittest.TestCase):
                         "review": {"status": "awaiting_approval", "headSha": "b" * 40}}
         out = self.tool(action="review", task_id=task["id"])
         self.assertEqual(out["reviewStatus"], "awaiting_approval")
-        self.assertIn("승인 대기", out["userReport"])
-        self.assertIn("민감 정보 의심", out["userReport"])
-        self.assertIn("관리자만", out["userReport"])
+        self.assertIn("awaiting approval", out["userReport"])
+        self.assertIn("may be sensitive", out["userReport"])
+        self.assertIn("Only the administrator", out["userReport"])
         self.assertTrue(all(r["method"] == "GET" for r in self.mock.requests), "review never writes")
 
     def test_unreachable_broker_is_an_error_result_not_an_exception(self):

@@ -278,6 +278,16 @@ def run(which: str, times: int, name: str | None, codex: str | None = None) -> N
     chosen = [c for c in cases.CASES if which == "all" or (which == "core" and c.get("core")) or c["id"] in which.split(",")]
     if not chosen:
         raise SystemExit("no such test")
+    if codex:
+        # A stopped Codex container made every message wait for its retries: two tests in an hour, both void.
+        compose("--profile", "codex", "up", "-d", "codex")
+        for _ in range(20):
+            models = llm("/lab/codex-models")
+            if "error" not in models:
+                break
+            time.sleep(1)
+        else:
+            raise SystemExit(f"Codex does not answer, no test was run: {str(models['error'])[:200]}")
     folder = DATA / "runs" / (name or datetime.now().strftime("%Y%m%d-%H%M%S"))
     print(f"{len(chosen)} tests x {times} -> {folder}", flush=True)
     for n in range(1, times + 1):

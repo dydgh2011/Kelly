@@ -13,7 +13,7 @@ import {
   fromMinutes,
   isValidDate,
   isValidTime,
-  KOREAN_WEEKDAYS,
+  WEEKDAY_NAMES,
   localParts,
   toInstant,
   toMinutes,
@@ -103,7 +103,7 @@ export interface EventView {
   category: Category | null;
   /** A deadline marker the planner keeps for a todo (change the todo, not the event). */
   deadline: boolean;
-  /** An all-day "시험(이날)" marker the planner keeps for an exam event (change the exam event). */
+  /** An all-day "Exam (this day)" marker the planner keeps for an exam event (change the exam event). */
   examMarker: boolean;
   /** The owner's latest report on this event. */
   reported?: ReportMark;
@@ -338,7 +338,7 @@ export class Planner {
       let id = this.meta('managed_calendar_id');
       if (!id || !list.some((c) => c.id === id)) {
         const name = this.meta('managed_calendar_name') ?? MANAGED_CALENDAR_NAME;
-        id = await account.createCalendar(name, 'Personal AI(Kelly)가 관리하는 캘린더. 계획·마감·고정 일정이 모두 여기 있어요.');
+        id = await account.createCalendar(name, 'The calendar Personal AI (Kelly) manages: plans, deadlines and fixed events are all here.');
         transaction(this.db, () => {
           this.setMeta('managed_calendar_id', id!);
           this.setMeta('managed_calendar_name', name);
@@ -920,7 +920,7 @@ export class Planner {
     }
     return {
       date: day,
-      weekday: KOREAN_WEEKDAYS[weekdayOf(day)],
+      weekday: WEEKDAY_NAMES[weekdayOf(day)],
       status: plan ? plan.status : 'none',
       pendingChanges: plan?.status === 'draft' && (blocks.some((b) => b.inCalendar) || removedSynced > 0),
       blocks,
@@ -1078,7 +1078,7 @@ export class Planner {
           }
           const input: EventInput = {
             summary: r.title,
-            description: 'Personal AI 계획 블록. 여기서 옮기거나 지우면 planner도 따라가요.',
+            description: 'Personal AI plan block. Move or delete it here and the planner follows.',
             category: r.category,
             timing: { kind: 'timed', date: r.date, start: r.start, end: r.end },
             blockId: r.id,
@@ -1408,7 +1408,7 @@ export class Planner {
     const eventId = await this.gwrite('todo_schedule', id, { title: row.title, date: d, start, end }, actor, () =>
       cal.insertEvent({
         summary: row.title,
-        description: 'Personal AI 계획 블록. 여기서 옮기거나 지우면 planner도 따라가요.',
+        description: 'Personal AI plan block. Move or delete it here and the planner follows.',
         category,
         timing,
         blockId,
@@ -1754,7 +1754,7 @@ export class Planner {
     const title = to.title ?? r.title;
     if (r.google_event_id && cal) {
       await this.gwrite(String(extra.via ?? 'block_move'), r.google_event_id, { title, ...extra }, actor, () => cal.patchEvent(r.google_event_id!, {
-        summary: title, description: 'Personal AI 계획 블록. 여기서 옮기거나 지우면 planner도 따라가요.', category: r.category,
+        summary: title, description: 'Personal AI plan block. Move or delete it here and the planner follows.', category: r.category,
         timing: { kind: 'timed', date: to.date, start: to.start, end: to.end }, blockId: r.id,
       }));
       this.db.prepare(`UPDATE blocks SET date = ?, start = ?, end = ?, title = ?, origin = 'manual', updated_at = ?,
@@ -2184,7 +2184,7 @@ export class Planner {
       const cal = await this.requireCal();
       const e = await cal.getEvent(row.entity_id!);
       if (!e || e.status === 'cancelled') return 'the event is already gone';
-      const line: UndoLine = { changeId, entity: 'event', title: e.summary, from: when(this.eventTiming(e)), to: '(지움)' };
+      const line: UndoLine = { changeId, entity: 'event', title: e.summary, from: when(this.eventTiming(e)), to: '(removed)' };
       if (dryRun) return line;
       await this.removeEvent(e.id, { scope: 'this' }, actor, `undo of change ${changeId}`);
       logUndo(e.id, { removed: { title: e.summary, timing: this.eventTiming(e) } });
@@ -2193,7 +2193,7 @@ export class Planner {
     if (row.entity === 'block' && (row.action === 'create' || row.action === 'restore')) {
       const r = this.db.prepare('SELECT * FROM blocks WHERE id = ? AND removed = 0').get(row.entity_id) as BlockRow | undefined;
       if (!r) return 'the plan block is already gone';
-      const line: UndoLine = { changeId, entity: 'block', title: r.title, from: `${r.date} ${r.start}-${r.end}`, to: '(지움)' };
+      const line: UndoLine = { changeId, entity: 'block', title: r.title, from: `${r.date} ${r.start}-${r.end}`, to: '(removed)' };
       if (dryRun) return line;
       const cal = await this.cal();
       if (r.google_event_id && cal) {
@@ -2210,7 +2210,7 @@ export class Planner {
     }
     if ((row.entity === 'event' || row.entity === 'block') && row.action === 'remove') {
       const r = await this.restore(changeId, { allowPast: true, ...(dryRun ? { dryRun: true } : {}) }, actor);
-      const line: UndoLine = { changeId, entity: row.entity, title: r.title, from: '(지워져 있음)', to: r.when };
+      const line: UndoLine = { changeId, entity: row.entity, title: r.title, from: '(was removed)', to: r.when };
       if (!dryRun) logUndo(r.id, { restored: { title: r.title, when: r.when } });
       return line;
     }
@@ -2229,7 +2229,7 @@ export class Planner {
     if (row.entity === 'alarm' && row.action === 'create') {
       const a = this.db.prepare('SELECT * FROM alarms WHERE id = ?').get(Number(row.entity_id)) as AlarmRow | undefined;
       if (!a || a.status !== 'pending') return `the alarm is ${a?.status ?? 'gone'}`;
-      const line: UndoLine = { changeId, entity: 'alarm', title: a.text, from: `${a.date} ${a.time}`, to: '(취소)' };
+      const line: UndoLine = { changeId, entity: 'alarm', title: a.text, from: `${a.date} ${a.time}`, to: '(cancelled)' };
       if (dryRun) return line;
       this.cancelAlarm(a.id, { reason: `undo of change ${changeId}` }, actor);
       logUndo(String(a.id), {});
@@ -2375,7 +2375,7 @@ export class Planner {
       for (const e of events.filter(isExamEvent)) {
         const t = this.eventTiming(e) as Extract<Timing, { kind: 'timed' }>;
         exams.add(e.id);
-        items.push({ kind: 'exam', date: t.date, start: t.start, end: t.end, title: e.summary, label: examMarkerTitle(e.summary, t.start, t.end).replace(/^시험\(이날\): /, ''), eventId: e.id, location: e.location, daysLeft: daysBetween(today, t.date) });
+        items.push({ kind: 'exam', date: t.date, start: t.start, end: t.end, title: e.summary, label: examMarkerTitle(e.summary, t.start, t.end).replace(/^Exam \(this day\): /, ''), eventId: e.id, location: e.location, daysLeft: daysBetween(today, t.date) });
       }
       for (const e of events) {
         if (!e.allDay || !e.examSourceId || exams.has(e.examSourceId) || !e.date) continue;
@@ -2398,7 +2398,7 @@ export class Planner {
   // ---- deadline markers ---------------------------------------------------------------------
 
   /**
-   * Keeps one all-day "마감(이날까지): <todo>" event per open todo with a deadline. Called by the jobs loop.
+   * Keeps one all-day "Due (by this day): <todo>" event per open todo with a deadline. Called by the jobs loop.
    * The title says "by this day" because Kelly once read a marker as the day the work (a quiz) happens.
    * MARKER_FORMAT is part of the synced key, so changing the title format re-patches every marker once.
    */
@@ -2420,7 +2420,7 @@ export class Planner {
       if (wanted) {
         const input: EventInput = {
           summary: deadlineTitle(r.title),
-          description: 'Personal AI 마감 표시: 이 날까지 끝내야 하는 일이에요 (이 날 하는 일정이 아님). 마감을 바꾸려면 Kelly에게 말해주세요.',
+          description: 'Personal AI deadline marker: finish this by this day (it does not happen on this day). To change the deadline, tell Kelly.',
           category: 'deadline',
           timing: { kind: 'allDay', date: r.deadline!, endDate: addDays(r.deadline!, 1) },
           deadlineTodoId: r.id,
@@ -2440,7 +2440,7 @@ export class Planner {
   // ---- exam-day markers ------------------------------------------------------------------
 
   /**
-   * Keeps one all-day "시험(이날): STA301 기말 17:00–20:00" event for every timed exam or quiz in the
+   * Keeps one all-day "Exam (this day): STA301 final 17:00–20:00" event for every timed exam or quiz in the
    * Kelly calendar (2026-11-25: like the deadline markers, for every exam and quiz from now
    * on). An all-day event with exactly that title on that day is adopted instead of duplicated.
    * The marker follows the exam when it moves and goes away when the exam is removed.
@@ -2465,7 +2465,7 @@ export class Planner {
       if (row && row.synced === synced) continue;
       const input: EventInput = {
         summary: title,
-        description: `Personal AI 시험 표시: 이 날 시험이 있어요 (${t.start}–${t.end}, 원래 일정 "${e.summary}"). 시험 일정을 바꾸면 이 표시도 따라 바뀌어요.`,
+        description: `Personal AI exam marker: there is an exam on this day (${t.start}–${t.end}, event "${e.summary}"). Change the exam event and this marker follows.`,
         location: e.location,
         category: 'class',
         timing: { kind: 'allDay', date: t.date, endDate: addDays(t.date, 1) },
@@ -2649,8 +2649,8 @@ export class Planner {
       this.eventSpec(event);
       return { ...event, learningTask: this.learningTask(row.task) };
     });
-    const title = period === 'day' ? `학습 계획 · ${start}` : `학습 계획 · ${start} ~ ${end}`;
-    const notes = '사용자가 고른 블록을 승인하면 학습 할 일과 Kelly 일정이 함께 등록됩니다. 기존 할 일과 고정 마감은 그대로 유지합니다.';
+    const title = period === 'day' ? `Study plan · ${start}` : `Study plan · ${start} ~ ${end}`;
+    const notes = 'Approving the chosen blocks adds the study todos and the Kelly events together. Existing todos and fixed deadlines stay as they are.';
     const requestKey = createHash('sha256').update(JSON.stringify({ start, period, items })).digest('hex');
     return this.saveProposal(title, notes, items, 'learning', requestKey);
   }
@@ -3053,8 +3053,8 @@ export interface ProposalView {
 }
 
 /** Version of the deadline marker title (see syncDeadlines). */
-const MARKER_FORMAT = 'v2';
-const EXAM_MARKER_FORMAT = 'v1';
+const MARKER_FORMAT = 'v3';
+const EXAM_MARKER_FORMAT = 'v2';
 const EXAM_MARKER_DAYS = 120;
 /** Exams and quizzes (titles in the Kelly calendar), not study sessions about them. */
 export const EXAM_TITLE = /final exam|midterm|term test|\btest\s*\d|\bquiz\b|\bexam\b|기말|중간고사|시험|퀴즈/i;
@@ -3067,22 +3067,22 @@ const STUDY_TITLE = /대비|준비|공부|복습|오답|훑기|지난|기출|풀
 export function isExamEvent(e: CalendarEvent): boolean {
   if (e.allDay || e.plannerBlockId || e.deadlineTodoId || e.examSourceId || e.declined) return false;
   if (e.category !== null && e.category !== 'class' && e.category !== 'task') return false;
-  return EXAM_TITLE.test(e.summary) && !STUDY_TITLE.test(e.summary) && !e.summary.startsWith('시험(이날)');
+  return EXAM_TITLE.test(e.summary) && !STUDY_TITLE.test(e.summary) && !/^(시험\(이날\)|Exam \(this day\))/.test(e.summary);
 }
 
-/** "STA301H5 Final Exam", 17:00, 20:00 -> "시험(이날): STA301 기말 17:00–20:00" (the format the owner picked). */
+/** "STA301H5 Final Exam", 17:00, 20:00 -> "Exam (this day): STA301 final 17:00–20:00". */
 export function examMarkerTitle(summary: string, start: string, end: string): string {
   const code = /\b([A-Z]{3}\d{3})/.exec(summary)?.[1];
   const quiz = /\bquiz\s*(\d+)|퀴즈\s*(\d+)/i.exec(summary);
   const test = /\b(?:term\s*)?test\s*(\d+)/i.exec(summary);
-  const kind = /final|기말/i.test(summary) ? '기말'
-    : /midterm|중간/i.test(summary) ? '중간고사'
-    : quiz ? `퀴즈 ${quiz[1] ?? quiz[2]}`
-    : /quiz|퀴즈/i.test(summary) ? '퀴즈'
+  const kind = /final|기말/i.test(summary) ? 'final'
+    : /midterm|중간/i.test(summary) ? 'midterm'
+    : quiz ? `quiz ${quiz[1] ?? quiz[2]}`
+    : /quiz|퀴즈/i.test(summary) ? 'quiz'
     : test ? `Test ${test[1]}`
-    : '시험';
+    : 'exam';
   const what = code ? `${code} ${kind}` : summary.trim().slice(0, 80);
-  return `시험(이날): ${what} ${start}–${end}`;
+  return `Exam (this day): ${what} ${start}–${end}`;
 }
 
 /** dryRun / replace / allowPast flags of event_add and event_update, taken out before the field check. */
@@ -3339,11 +3339,11 @@ function paceGroup(key: string, rows: ReportRow[]): PaceGroup {
 }
 
 export function deadlineTitle(todoTitle: string): string {
-  return `마감(이날까지): ${todoTitle}`;
+  return `Due (by this day): ${todoTitle}`;
 }
 
 export function cleanTitle(title: string): string {
-  return title.replace(/[\s\x00-\x1f]+/g, ' ').trim() || '(제목 없음)';
+  return title.replace(/[\s\x00-\x1f]+/g, ' ').trim() || '(no title)';
 }
 
 /** Proposal codes: 1 -> A, 26 -> Z, 27 -> AA. */
@@ -3444,12 +3444,12 @@ export function repeatRule(body: Record<string, unknown>, timing: Timing, timeZo
   return [`RRULE:${parts.join(';')}`];
 }
 
-const DAY_KO: Record<string, string> = { SU: '일', MO: '월', TU: '화', WE: '수', TH: '목', FR: '금', SA: '토' };
-const NTH_KO: Record<string, string> = { '1': '첫째', '2': '둘째', '3': '셋째', '4': '넷째', '-1': '마지막' };
+const DAY_NAME: Record<string, string> = { SU: 'Sun', MO: 'Mon', TU: 'Tue', WE: 'Wed', TH: 'Thu', FR: 'Fri', SA: 'Sat' };
+const NTH_NAME: Record<string, string> = { '1': '1st', '2': '2nd', '3': '3rd', '4': '4th', '-1': 'last' };
 
 function shortDate(d: string): string {
   const [, m, day] = d.split('-').map(Number);
-  return `${m}/${day}(${KOREAN_WEEKDAYS[weekdayOf(d)]})`;
+  return `${m}/${day}(${WEEKDAY_NAMES[weekdayOf(d)]})`;
 }
 
 /** Local date of an RRULE UNTIL value (UTC date-time or plain date). */
@@ -3467,12 +3467,12 @@ export function untilDate(recurrence: string[], timeZone = 'America/Toronto'): s
   return m ? untilLocal(m[1], timeZone) : null;
 }
 
-/** "매주 월·수 10:00–11:00 (9/8부터, 12/10까지)", "2주마다 화", "매달 둘째 화요일", "매년 3/14 종일". */
+/** "every Mon·Wed 10:00–11:00 (from 9/8, until 12/10)", "every 2 weeks Tue", "every month 2nd Tue", "every year 3/14 all day". */
 export function describeWhen(timing: Timing, recurrence: string[] | null, timeZone = 'America/Toronto'): string {
-  const clock = timing.kind === 'timed' ? `${timing.start}–${timing.end}` : '종일';
+  const clock = timing.kind === 'timed' ? `${timing.start}–${timing.end}` : 'all day';
   const rule = recurrence?.find((l) => l.startsWith('RRULE:'));
   if (!rule) {
-    if (timing.kind === 'allDay' && daysBetween(timing.date, timing.endDate) > 1) return `${shortDate(timing.date)}–${shortDate(addDays(timing.endDate, -1))} 종일`;
+    if (timing.kind === 'allDay' && daysBetween(timing.date, timing.endDate) > 1) return `${shortDate(timing.date)}–${shortDate(addDays(timing.endDate, -1))} all day`;
     return `${shortDate(timing.date)} ${clock}`;
   }
   const f = Object.fromEntries(rule.slice(6).split(';').map((p) => p.split('=') as [string, string]));
@@ -3482,36 +3482,36 @@ export function describeWhen(timing: Timing, recurrence: string[] | null, timeZo
   const days = byDay
     .map((d) => d.slice(-2))
     .sort((a, b) => order.indexOf(a) - order.indexOf(b))
-    .map((d) => DAY_KO[d] ?? d)
+    .map((d) => DAY_NAME[d] ?? d)
     .join('·');
   const [, m, d] = timing.date.split('-').map(Number);
   let head: string;
   switch (f.FREQ) {
     case 'DAILY':
-      head = interval > 1 ? `${interval}일마다` : '매일';
+      head = interval > 1 ? `every ${interval} days` : 'every day';
       break;
     case 'WEEKLY':
-      head = `${interval > 1 ? `${interval}주마다` : '매주'} ${days || KOREAN_WEEKDAYS[weekdayOf(timing.date)]}`;
+      head = `${interval > 1 ? `every ${interval} weeks` : 'every'} ${days || WEEKDAY_NAMES[weekdayOf(timing.date)]}`;
       break;
     case 'MONTHLY': {
-      const every = interval > 1 ? `${interval}달마다` : '매달';
+      const every = interval > 1 ? `every ${interval} months` : 'every month';
       const nth = byDay.length ? /^(-?\d)([A-Z]{2})$/.exec(byDay[0]) : null;
-      head = nth ? `${every} ${NTH_KO[nth[1]] ?? nth[1]} ${DAY_KO[nth[2]]}요일` : `${every} ${d}일`;
+      head = nth ? `${every} ${NTH_NAME[nth[1]] ?? nth[1]} ${DAY_NAME[nth[2]]}` : `${every} on day ${d}`;
       break;
     }
     case 'YEARLY':
-      head = interval > 1 ? `${interval}년마다 ${m}/${d}` : `매년 ${m}/${d}`;
+      head = interval > 1 ? `every ${interval} years ${m}/${d}` : `every year ${m}/${d}`;
       break;
     default:
-      head = '반복';
+      head = 'repeating';
   }
   const last = f.UNTIL ? untilLocal(f.UNTIL, timeZone) : null;
   const until = last
-    ? `, ${last.slice(0, 4) !== timing.date.slice(0, 4) ? `${last.slice(0, 4)}/` : ''}${Number(last.slice(5, 7))}/${Number(last.slice(8, 10))}까지`
+    ? `, until ${last.slice(0, 4) !== timing.date.slice(0, 4) ? `${last.slice(0, 4)}/` : ''}${Number(last.slice(5, 7))}/${Number(last.slice(8, 10))}`
     : f.COUNT
-      ? `, ${f.COUNT}회`
+      ? `, ${f.COUNT} times`
       : '';
-  return `${head} ${clock} (${shortDate(timing.date)}부터${until})`;
+  return `${head} ${clock} (from ${shortDate(timing.date)}${until})`;
 }
 
 /** Weekdays an item occurs on (approximate for monthly/yearly: the first date's weekday). */
@@ -3545,7 +3545,7 @@ function overlapWarnings(items: Array<{ n: number; title: string; spec: EventSpe
         const dy = occurrenceDays(sb);
         shared = [...dx].filter((d) => dy.has(d));
       }
-      if (shared.length) out.push(`${timed[a].n} "${timed[a].title}"와(과) ${timed[b].n} "${timed[b].title}"이(가) 시간이 겹쳐요 (${shared.map((d) => DAY_KO[d] ?? shortDate(d)).join('·')})`);
+      if (shared.length) out.push(`${timed[a].n} "${timed[a].title}" and ${timed[b].n} "${timed[b].title}" overlap (${shared.map((d) => DAY_NAME[d] ?? shortDate(d)).join('·')})`);
     }
   }
   return out;
@@ -3568,7 +3568,7 @@ export function suggestCategory(calendar: string, title: string): Category {
 }
 
 export function categoryLabel(c: Category | null): string {
-  return c ? CATEGORY_LABEL[c] : '분류 없음';
+  return c ? CATEGORY_LABEL[c] : 'no category';
 }
 
 // ---- reflow types (reality changed, 2026-11-26) ------------------------------------------------------------------

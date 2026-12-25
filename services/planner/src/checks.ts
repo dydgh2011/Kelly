@@ -87,7 +87,7 @@ export function planChecks(items: CheckItem[], existing: CheckEvent[], todos: Ch
     const b = toMinutes(item.end);
     // Sleep: [sleepStart, 24:00) and [00:00, sleepEnd) when the window crosses midnight.
     const asleep = sleepStart > sleepEnd ? a < sleepEnd || b > sleepStart : a < sleepEnd && b > sleepStart;
-    if (asleep) out.push(`${item.date} "${item.title}" (${item.start}-${item.end})이(가) 수면 시간(${s.sleepStart}–${s.sleepEnd})과 겹쳐요`);
+    if (asleep) out.push(`${item.date} "${item.title}" (${item.start}-${item.end}) overlaps sleep time (${s.sleepStart}–${s.sleepEnd})`);
 
     const place = placeOf(item.location, s.places);
     if (s.lastBus && place && place !== s.homePlace) {
@@ -95,15 +95,15 @@ export function planChecks(items: CheckItem[], existing: CheckEvent[], todos: Ch
       const last = wd === 6 ? s.lastBus.saturday : wd === 0 ? s.lastBus.sunday : s.lastBus.weekday;
       let lastMin = toMinutes(last);
       if (lastMin < 12 * 60) lastMin += 24 * 60;
-      if (b > lastMin) out.push(`${item.date} "${item.title}"이(가) 막차(${last}) 뒤에 끝나요 — 막차 전에 집으로 출발해야 해요`);
+      if (b > lastMin) out.push(`${item.date} "${item.title}" ends after the last bus (${last}) — leave for home before it`);
     }
 
     for (const e of existing) {
       if (e.date !== item.date || !overlaps(item, e)) continue;
       if (isProtected(e.title, s.protectedEvents)) {
-        out.push(`${item.date} "${item.title}" (${item.start}-${item.end})이(가) 꼭 지켜야 하는 일정 "${e.title}" (${e.start}-${e.end})과 겹쳐요`);
+        out.push(`${item.date} "${item.title}" (${item.start}-${item.end}) overlaps "${e.title}" (${e.start}-${e.end}), which must be kept`);
       } else if (e.category !== 'class') {
-        out.push(`${item.date} "${item.title}" (${item.start}-${item.end})이(가) 이미 있는 일정 "${e.title}" (${e.start}-${e.end})과 겹쳐요`);
+        out.push(`${item.date} "${item.title}" (${item.start}-${item.end}) overlaps "${e.title}" (${e.start}-${e.end}), already in the calendar`);
       }
     }
   }
@@ -122,7 +122,7 @@ export function planChecks(items: CheckItem[], existing: CheckEvent[], todos: Ch
       const need = travelMinutes(x.place!, y.place!, s.travel);
       if (need === null) continue;
       const gap = toMinutes(y.start) - toMinutes(x.end);
-      if (gap < need) out.push(`${d} "${x.title}"(${x.place}, ${x.end} 끝) → "${y.title}"(${y.place}, ${y.start} 시작): 이동에 ${need}분이 필요한데 ${Math.max(gap, 0)}분뿐이에요`);
+      if (gap < need) out.push(`${d} "${x.title}" (${x.place}, ends ${x.end}) → "${y.title}" (${y.place}, starts ${y.start}): travel needs ${need} min but there are only ${Math.max(gap, 0)}`);
     }
   }
 
@@ -133,7 +133,7 @@ export function planChecks(items: CheckItem[], existing: CheckEvent[], todos: Ch
     for (const t of todos) {
       if (!t.deadline || t.deadline < first || t.deadline > last) continue;
       const covered = items.some((i) => i.title.toLowerCase().includes(t.title.toLowerCase()));
-      if (!covered) out.push(`이 기간에 마감인 할 일 "${t.title}" (${t.deadline}까지)이 시안에 없어요 — 넣거나 이미 끝났는지 확인하세요`);
+      if (!covered) out.push(`the todo "${t.title}" is due in this period (${t.deadline}) but is not in the draft — add it or check whether it is already done`);
     }
   }
   return out;

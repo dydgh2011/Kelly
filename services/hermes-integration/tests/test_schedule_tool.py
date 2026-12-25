@@ -59,6 +59,12 @@ class Planner:
             self.items[key] = {k: body[k] for k in ("title", "date", "start", "end", "category")}
             self.change("create", key, lambda: self.items.pop(key))
             return 200, {}, {"event": {"id": key, "when": "", "overlaps": []}}
+        if path.endswith("/update"):
+            key = path.split("/")[2]
+            old = dict(self.items[key])
+            self.items[key] = {**old, **{k: v for k, v in body.items() if k in old}}
+            self.change("update", key, lambda: self.items.update({key: old}))
+            return 200, {}, {"event": {"id": key, "when": "", "overlaps": []}}
         if path.endswith("/remove"):
             key = path.split("/")[2]
             old = self.items.pop(key)
@@ -329,6 +335,46 @@ class Tool(unittest.TestCase):
         self.say("I only need BIO130 in the morning on Tuesday, remove the afternoon one", {"do": "remove", "item": "BIO130", "day": "Tuesday"})
         self.assertIn("b0", self.planner.items)
         self.assertNotIn("b1", self.planner.items)
+
+    def test_an_end_time_in_any_shape(self):
+        """"choir ends at 8:30" came as an end, as 30 minutes less, and as start plus length (H27, 2026-12-24)."""
+        for sent in ({"end": "20:30"}, {"longer_by": -30}, {"start": "18:30", "minutes": 120}, {"minutes": 120}, {"by_minutes": -30}, {"longer_by": -60}, {}):
+            self.planner.items = {"b1": {"title": "Choir", "date": "2026-12-02", "start": "18:30", "end": "21:00", "category": "personal"}}
+            self.say("choir ends at 8:30 this week", {"do": "move", "item": "Choir", "day": "Wednesday", **sent})
+            choir = self.planner.items["b1"]
+            self.assertEqual((choir["date"], choir["start"], choir["end"]), ("2026-12-02", "18:30", "20:30"), sent)
+
+    def test_another_item_that_ends_is_not_the_one_moved(self):
+        """The end belongs to the item named before it."""
+        self.planner.items = {"b1": {"title": "Choir", "date": "2026-12-02", "start": "18:30", "end": "21:00", "category": "personal"}}
+        self.say("the seminar ends at 7, so move choir to then on Wednesday", {"do": "move", "item": "Choir", "day": "Wednesday", "start": "19:00"})
+        self.assertEqual((self.planner.items["b1"]["start"], self.planner.items["b1"]["end"]), ("19:00", "21:30"))
+
+    def test_minutes_the_owner_never_said_with_another_day(self):
+        """Another day "at the same time" came with 2880 or -1 minutes and was asked about (H27, 2026-12-24)."""
+        for by, to_day in ((2880, "Wednesday"), (-1, "Wednesday"), (45, "Wednesday"), (2880, None), (-1, None)):
+            self.planner.items = {"b1": {"title": "Landlord call", "date": "2026-11-30", "start": "09:30", "end": "09:50", "category": "personal"}}
+            self.say("The landlord asked to talk on Wednesday at the same time instead",
+                     {"do": "move", "item": "Landlord call", "day": "Monday", "by_minutes": by, **({"to_day": to_day} if to_day else {})})
+            moved = self.planner.items["b1"]
+            self.assertEqual((moved["date"], moved["start"], moved["end"]), ("2026-12-02", "09:30", "09:50"), (by, to_day))
+        # an hour the code cannot read is asked, not dropped
+        self.planner.items = {"b1": {"title": "Landlord call", "date": "2026-11-30", "start": "09:30", "end": "09:50", "category": "personal"}}
+        self.say("The landlord call moves to Wednesday, a quarter to eleven", {"do": "move", "item": "Landlord call", "day": "Monday", "to_day": "Wednesday", "by_minutes": 75})
+        self.assertNotEqual((self.planner.items["b1"]["date"], self.planner.items["b1"]["start"]), ("2026-12-02", "09:30"))
+
+    def test_a_time_copied_into_the_name(self):
+        """The model sent "BIO130 14:00–16:00" as the name and nothing was found (H27, 2026-12-24)."""
+        def two():
+            self.planner.items = {f"b{n}": {"title": "BIO130", "date": "2026-12-01", "start": s, "end": f"{int(s[:2]) + 2}:00", "category": "study"} for n, s in enumerate(("10:00", "14:00"))}
+        for name in ("BIO130 14:00–16:00", "14:00-16:00 BIO130", "BIO130 (14:00–16:00)"):
+            two()
+            self.say("I only need BIO130 in the morning on Tuesday, remove the afternoon one", {"do": "remove", "item": name, "day": "Tuesday"})
+            self.assertEqual(list(self.planner.items), ["b0"], name)
+        two()   # the time is the model's choice, not the owner's: with no word from the owner it is asked
+        answer = self.say("remove BIO130 on Tuesday", {"do": "remove", "item": "BIO130 14:00–16:00", "day": "Tuesday"})
+        self.assertIn("Which one", answer)
+        self.assertEqual(len(self.planner.items), 2)
 
     def test_a_heading_holds_until_the_next_day_named(self):
         """The reading went to 12:30 and tomorrow's swimming to today (H42, 2026-12-24)."""

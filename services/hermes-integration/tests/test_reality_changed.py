@@ -127,10 +127,10 @@ class IncidentReplay(Turns):
         self.assertIn("planner.reference_search", blocked["message"])
         out = self.answer("바꿨어요: Northgate → Lakeside 50분, 오늘과 이후 일정도 맞췄어요. 되돌리려면 '되돌려줘'.")
         self.assertIn("- planner travel_set", out)
-        self.assertIn("- 이동 시간: Northgate ↔ Lakeside 40분 → 50분", out)
-        self.assertIn("- 바꿈: 11-26 이동 Northgate → Lakeside 12:00-12:40 → 12:00-12:50", out)
-        self.assertIn("- 밀림: 11-26 운동: 밀기 17:40-19:50 → 17:50-20:00", out)
-        self.assertIn("- 되돌리기: '되돌려줘' (batch 5f0c6c1e)", out)
+        self.assertIn("- Travel time: Northgate ↔ Lakeside 40 min → 50 min", out)
+        self.assertIn("- Changed: 11-26 이동 Northgate → Lakeside 12:00-12:40 → 12:00-12:50", out)
+        self.assertIn("- Moved: 11-26 운동: 밀기 17:40-19:50 → 17:50-20:00", out)
+        self.assertIn("- To undo: say 'undo' (batch 5f0c6c1e)", out)
 
     def test_failure_2_block_update_on_an_event_id_in_the_same_turn(self):
         self.turn(MSG_1)
@@ -144,8 +144,8 @@ class IncidentReplay(Turns):
         out = planner_client.HANDLERS["block_update"](client, dict(BLOCK_CALL))
         self.assertTrue(out["ok"])
         self.assertEqual(client.calls[-1][2], {"date": "2026-11-26", "start": "12:00", "end": "12:50"})
-        self.assertIn("12:00-12:40 → 12:00-12:50 이동 Northgate → Lakeside (바꿈)", out["display"])
-        self.assertIn("되돌리기", out["display"])
+        self.assertIn("12:00-12:40 → 12:00-12:50 이동 Northgate → Lakeside (changed)", out["display"])
+        self.assertIn("To undo", out["display"])
         # 12:50 is 12:00 (code) + 50 / 12:40 + 10 (the owner's "40분이 아닌 50분"); an invented 12:55 is not
         blocked = self.call(PLANNER, {**BLOCK_CALL, "end": "12:55"})
         self.assertIn("12:55 was not written by the owner", blocked["message"])
@@ -230,7 +230,7 @@ class OneTurn(Turns):
         client = FakeClient({("POST", "/planner/items/retime"): {**{k: v for k, v in FLOW.items() if k != "ok"}, "from": "2026-11-26", "to": "2026-12-26", "matched": 3}})
         out = planner_client.HANDLERS["retime_matching"](client, call)
         self.assertEqual([c[2] for c in client.calls], [{"words": ["점심"], "minutes": 30}])
-        self.assertIn("'점심' 2026-11-26~2026-12-26: 3개 찾음", out["display"])
+        self.assertIn("'점심' 2026-11-26~2026-12-26: 3 found", out["display"])
         self.assertIn("Do not ask again", out["note"])
 
     def test_fifty_minutes_fix_today_and_later(self):
@@ -240,16 +240,16 @@ class OneTurn(Turns):
         client = FakeClient({("POST", "/planner/travel"): {k: v for k, v in TRAVEL_RESULT.items() if k != "ok"} | {"applied": {k: v for k, v in FLOW.items() if k != "ok"}}})
         out = planner_client.HANDLERS["travel_set"](client, call)
         self.assertEqual(client.calls[-1][2], {"from": "northgate", "to": "lakeside", "minutes": 50, "apply": True})
-        self.assertTrue(out["display"].startswith("이동 시간 Northgate ↔ Lakeside: 40분 → 50분"))
-        self.assertIn("17:40-19:50 → 17:50-20:00 운동: 밀기 (밀림)", out["display"])
-        self.assertIn("지난 일정이라 그대로: 11/26 12:40-13:10 점심 (밀프렙)", out["display"])
+        self.assertTrue(out["display"].startswith("Travel time Northgate ↔ Lakeside: 40 min → 50 min"))
+        self.assertIn("17:40-19:50 → 17:50-20:00 운동: 밀기 (moved)", out["display"])
+        self.assertIn("Already past, kept: 11/26 12:40-13:10 점심 (밀프렙)", out["display"])
 
     def test_undo_on_the_owners_word(self):
         self.turn("되돌려줘")
         self.assertIsNone(self.call(PLANNER, {"action": "undo"}, {"ok": True, "batch": "b2", "target": "batch x (latest)",
                                                                    "undone": [{"changeId": 9, "entity": "event", "title": "운동: 밀기", "from": "2026-11-26 17:50-20:00", "to": "2026-11-26 17:40-19:50"}],
                                                                    "skipped": []}))
-        self.assertIn("- 되돌림: 운동: 밀기 2026-11-26 17:50-20:00 → 2026-11-26 17:40-19:50", self.answer("되돌렸어요."))
+        self.assertIn("- Undone: 운동: 밀기 2026-11-26 17:50-20:00 → 2026-11-26 17:40-19:50", self.answer("되돌렸어요."))
 
 
 class StillNeedsTheOwner(Turns):
@@ -304,7 +304,7 @@ class StillNeedsTheOwner(Turns):
         self.turn("내일 15시에 치과 넣어줘")
         self.assertIn("first WITHOUT confirmed_by_user", self.call(PLANNER, {**add, "confirmed_by_user": True})["message"])
         self.assertIsNone(self.call(PLANNER, add, OVERLAP_Q))
-        self.assertIn("1 둘 다 두기", self.call(PLANNER, {**add, "confirmed_by_user": True})["message"])
+        self.assertIn("1 keep both", self.call(PLANNER, {**add, "confirmed_by_user": True})["message"])
         self.turn("1")
         self.assertIsNone(self.call(PLANNER, {**add, "confirmed_by_user": True}, {"ok": True, "event": {"replaced": []}}))
         # a plain "needs the OK" (no overlap) in the same turn passes on the owner's words
@@ -394,11 +394,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(client.calls[-1][1:], ("/planner/items/5f0c6c1e-1111-4a2b-8c3d-000000000001/update", {"start": "10:00"}))
         out = self.run_action("travel_apply", client, from_place="집", to_place="Lakeside", days=14)
         self.assertEqual(client.calls[-1][2], {"from": "집", "to": "Lakeside", "days": 14})
-        self.assertTrue(out["display"].startswith("집 → Lakeside 이동 40분: 이동 일정 1개"))
+        self.assertTrue(out["display"].startswith("집 → Lakeside travel 40 min: 1 trips"))
         self.assertEqual(self.run_action("travel_set", client, from_place="집", to_place="Lakeside")["error"]["code"], "usage_error")
         undo = self.run_action("undo", client, preview=True)
         self.assertEqual(client.calls[-1][2], {"dryRun": True})
-        self.assertIn("되돌린 것 없음", undo["display"])
+        self.assertIn("Nothing was undone", undo["display"])
 
 
 if __name__ == "__main__":

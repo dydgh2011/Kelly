@@ -68,16 +68,16 @@ class LlmCommandTest(unittest.TestCase):
 
     def test_usage_text(self):
         text = llm_client.usage_text(self.env)
-        self.assertIn("1.25M / 2.50M 토큰 (50%, 80%에서 멈춤)", text)
-        self.assertIn("12 / 500 요청", text)
-        self.assertIn("유료: 꺼짐", text)
+        self.assertIn("1.25M / 2.50M tokens (50%, stops at 80%)", text)
+        self.assertIn("12 / 500 requests", text)
+        self.assertIn("Paid: off", text)
 
     def test_paid_on_off_status(self):
-        self.assertIn("자정까지 유료", llm_client.paid_command("on", self.env))
+        self.assertIn("allowed until midnight", llm_client.paid_command("on", self.env))
         self.assertEqual(STATE["calls"][-1], ("POST", "/control/paid", {"enable": True}))
-        self.assertIn("허용됨", llm_client.paid_command("status", self.env))
-        self.assertIn("껐어요", llm_client.paid_command("off", self.env))
-        self.assertIn("사용법", llm_client.paid_command("yes please", self.env))
+        self.assertIn("allowed (until midnight", llm_client.paid_command("status", self.env))
+        self.assertIn("Paid AI is off", llm_client.paid_command("off", self.env))
+        self.assertIn("Usage", llm_client.paid_command("yes please", self.env))
 
     def test_errors_are_reported_not_raised(self):
         self.assertIn("401", llm_client.paid_command.__name__ and str(self._err()))

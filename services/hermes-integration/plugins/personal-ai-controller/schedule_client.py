@@ -820,6 +820,10 @@ class Run:
             to = words.coming_weekday(self.message, self.today) or to
         i = self.one(c, day, "move", running=bool(c.get("longer_by")))
         home = date.fromisoformat(i["date"])
+        said_amount = re.search(r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|hours?|minutes?)\b", self.message, re.I) or words.harness.minutes_in(self.message) or words.harness.times_in(self.message) or words.direction(self.message)
+        by = c.get("by_minutes") or 0
+        if to is None and by and not relative and len(said) == 1 and self.today <= said[0] != home and (not said_amount or (by % 1440 == 0 and home + timedelta(days=by // 1440) == said[0])):
+            to = said[0]      # the day left out and only 2880 minutes sent: the one day the owner named is where it goes (H27, 2026-12-24)
         if to == self.today < home and not re.search(r"\btoday\b|\btonight\b|오늘", self.message, re.I):
             to += timedelta(days=7)      # "the concert is on Sunday, not Saturday", said on a Sunday (H23, 2026-12-24)
         lone = to and not c.get("_to") and words.weekdays_in(self.message) and not re.search(r"\btoday\b|\btonight\b|\btomorrow\b|\bthis\b|오늘|내일|모레|이번|\d\s*일|\d/\d", self.message, re.I)
@@ -834,11 +838,23 @@ class Run:
         if c.get("by_minutes") and landing in (words.harness.times_in(self.message) or (set() if words.harness.minutes_in(self.message) else words.bare_hour(self.message, landing))):      # also "asked for 11" (H36)
             # the model's result is exactly a time the owner wrote ("starts at 7:30, still an hour and a half", H12, 2026-12-24)
             c = {**{k: v for k, v in c.items() if k != "by_minutes"}, "start": hhmm((i["start"] + c["by_minutes"]) % 1440)}
-        if to and to != home and c.get("by_minutes") and c["by_minutes"] % 1440 == 0:      # Monday to Wednesday came with 2880 minutes too (H27, 2026-12-24)
+        if to and to != home and c.get("by_minutes") and (c["by_minutes"] % 1440 == 0 or not said_amount):
+            # "on Wednesday at the same time instead" came with 2880 minutes, another time with -1: only the day was said (H27, 2026-12-24)
             c = {k: v for k, v in c.items() if k != "by_minutes"}
         if c.get("longer_by") and not c.get("start") and not c.get("end") and hhmm(max(0, i["end"] + c["longer_by"]) % 1440) in words.harness.times_in(self.message):
             # "choir ends at 8:30" came as 30 minutes less: the end is the time the owner wrote (H27, 2026-12-24)
             c = {**{k: v for k, v in c.items() if k != "longer_by"}, "end": hhmm((i["end"] + c["longer_by"]) % 1440)}
+        if c.get("minutes") and not c.get("end") and c.get("start") in (None, hhmm(i["start"])) and ENDS.search(self.message) and not STARTS.search(self.message) \
+                and hhmm((i["start"] + int(c["minutes"])) % 1440) in words.harness.times_in(self.message):
+            # the same words came as the start it already has and 120 minutes: only the end was said (H27, 2026-12-24)
+            c = {**{k: v for k, v in c.items() if k not in ("start", "minutes")}, "end": hhmm((i["start"] + int(c["minutes"])) % 1440)}
+        ends, clock = ENDS.search(self.message), words.clock_spans(self.message)
+        if ends and words.mentions(self.message[:ends.start()], i["title"]) and len(clock) == 1 and clock[0][0] >= ends.end() and not c.get("end") and not c.get("after") \
+                and c.get("start") in (None, hhmm(i["start"])) and not STARTS.search(self.message) and not STILL_ENDS.search(self.message) and not words.harness.minutes_in(self.message):
+            # "choir ends at 8:30": the owner gave only its end, whatever minutes the model made of it (H27, 2026-12-24)
+            late = [t for t in clock[0][2] if to_min(t) > i["start"]]
+            if late:
+                c = {**{k: v for k, v in c.items() if k not in ("start", "minutes", "by_minutes", "longer_by")}, "end": min(late, key=lambda t: abs(to_min(t) - i["end"]))}
         if relative:       # "one day later, same time" (H11, 2026-12-24)
             to = words.shifted_day(self.message, home)
             c = {k: v for k, v in c.items() if k != "by_minutes"}
@@ -1473,6 +1489,10 @@ DONE_NOTE = ("Code shows `answer` to the owner exactly as it is; your own text i
 QUESTION_NOTE = "The owner only asked a question. Nothing is changed. Answer it in English from the calendar note or with do=show."
 
 
+# "BIO130 14:00–16:00": the model copies the time next to the name from the calendar note (H27, 2026-12-24)
+_ITEM_SPAN = re.compile(r"[\s,·(@]*\b\d{1,2}:\d{2}\s*[–—~-]\s*\d{1,2}:\d{2}\b[\s,·):]*")
+
+
 def _clean(commands: Any) -> list[dict[str, Any]]:
     if isinstance(commands, dict):
         commands = [commands]
@@ -1484,7 +1504,11 @@ def _clean(commands: Any) -> list[dict[str, Any]]:
         if not isinstance(c, dict) or c.get("do") not in DO:
             raise CliError("usage_error", f"do must be one of {', '.join(DO)}")
         # names starting with "_" are code's own: the model cannot give them
-        out.append({k: v for k, v in c.items() if k in allowed and v not in (None, "", [], False)})
+        c = {k: v for k, v in c.items() if k in allowed and v not in (None, "", [], False)}
+        for key in ("item", "into"):   # only the name finds an item; which of two is meant comes from the owner's words, else it is asked
+            if isinstance(c.get(key), str):
+                c[key] = _ITEM_SPAN.sub(" ", c[key]).strip() or c[key]
+        out.append(c)
     removes = [c for c in out if c["do"] == "remove"]
     if len(removes) > 1:   # Q4: several removals are one question
         first = out.index(removes[0])
@@ -1514,6 +1538,8 @@ def fill_time(commands: list[dict[str, Any]], message: str) -> list[dict[str, An
         return commands
     if re.search(r"\b(?:by|until|till|before|after)\s*$|\bfrom\s*$", message[:spans[0][0]], re.I) or re.match(r"\s*(?:까지|전|이후|부터)", message[spans[0][1]:]):
         return commands
+    if re.search(ENDS.pattern + r"\s*(?:at|by|around|about)?\s*$", message[:spans[0][0]], re.I):
+        return commands   # "choir ends at 8:30" became a choir that starts at 8:30 in the morning (2026-12-24)
     got = [t for t in sorted(spans[0][2]) if "08:00" <= t < "20:00"] or sorted(spans[0][2])
     return [{**c, "start": got[0]}] if len(got) == 1 else commands
 
