@@ -3,7 +3,7 @@ import { Badge, errorText, Unavailable } from '@/components/ui';
 import { controller } from '@/lib/controller';
 import { short, since } from '@/lib/diff';
 import type { Review } from '@/lib/types';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { requireSession } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
 const STATUSES = ['awaiting_approval', 'approved', 'rejected', 'invalidated'];
 
 export default async function ReviewsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp, , t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const raw = Array.isArray(sp.status) ? sp.status[0] : sp.status;
   const status = raw === 'all' ? undefined : STATUSES.includes(raw ?? '') ? raw : 'awaiting_approval';
   let items: Review[] | null = null;

@@ -20,16 +20,16 @@ function view(): GraphView {
   return {
     include: { facts: true, archived: false, type: null },
     pages: [
-      { id: '1', slug: 'me', title: '나', type: 'me', aliases: [], archived: false, counts: { facts: 4, archivedFacts: 0, activities: 0 }, updatedAt: '' },
-      { id: '2', slug: 'sta301', title: 'STA301', type: 'course', aliases: ['통계'], archived: false, counts: { facts: 16, archivedFacts: 1, activities: 2 }, updatedAt: '' },
-      { id: '3', slug: '정규분포-표준화', title: '정규분포 표준화', type: 'topic', aliases: [], archived: true, counts: { facts: 0, archivedFacts: 0, activities: 0 }, updatedAt: '' },
+      { id: '1', slug: 'me', title: 'Me (owner)', type: 'me', aliases: [], archived: false, counts: { facts: 4, archivedFacts: 0, activities: 0 }, updatedAt: '' },
+      { id: '2', slug: 'sta301', title: 'STA301', type: 'course', aliases: ['Statistics'], archived: false, counts: { facts: 16, archivedFacts: 1, activities: 2 }, updatedAt: '' },
+      { id: '3', slug: 'naïve-bayes', title: 'Naïve Bayes', type: 'topic', aliases: [], archived: true, counts: { facts: 0, archivedFacts: 0, activities: 0 }, updatedAt: '' },
     ],
     facts: [
-      { id: FACT, page: 'sta301', text: 'Term Test 1 (2026-10-17): 17/25, Q3(c) 변환 실수', clipped: false, kind: 'mistake', status: 'active', observedOn: null, updatedAt: '' },
+      { id: FACT, page: 'sta301', text: 'Term Test 1 (2026-10-17): 17/25, Q3(c) sign mistake', clipped: false, kind: 'mistake', status: 'active', observedOn: null, updatedAt: '' },
       { id: 'x', page: 'missing-page', text: 'orphan', clipped: false, kind: null, status: 'active', observedOn: null, updatedAt: '' },
     ],
     links: [
-      { source: 'sta301', target: '정규분포-표준화', relation: 'covers', note: null },
+      { source: 'sta301', target: 'naïve-bayes', relation: 'covers', note: null },
       { source: 'sta301', target: 'gone', relation: 'covers', note: null },
     ],
     doneTogether: [{ source: 'me', target: 'sta301', weight: 3 }],
@@ -42,7 +42,7 @@ function view(): GraphView {
 describe('knowledge graph helpers', () => {
   it('selection lives in the URL and is validated', () => {
     expect(parseSelection('page:sta301')).toEqual({ kind: 'page', slug: 'sta301' });
-    expect(parseSelection('page:정규분포-표준화')).toEqual({ kind: 'page', slug: '정규분포-표준화' });
+    expect(parseSelection('page:naïve-bayes')).toEqual({ kind: 'page', slug: 'naïve-bayes' });
     expect(parseSelection(`fact:${FACT}`)).toEqual({ kind: 'fact', id: FACT });
     expect(parseSelection('fact:not-a-uuid')).toBeNull();
     expect(parseSelection('page:../etc')).toBeNull();
@@ -71,26 +71,26 @@ describe('knowledge graph helpers', () => {
     expect(ids).toContain('p:sta301');
     expect(ids).toContain(`f:${FACT}`);
     expect(ids).toContain(`pf:${FACT}`);
-    expect(ids).toContain('l:sta301>정규분포-표준화:covers');
+    expect(ids).toContain('l:sta301>naïve-bayes:covers');
     expect(ids).toContain('t:me|sta301');
     expect(ids).not.toContain('f:x'); // its page is not in the view
     expect(ids.some((id) => id.includes('gone'))).toBe(false);
     const sta = els.find((e) => e.data.id === 'p:sta301')!;
     expect(sta.classes).toBe('page t-course');
     expect(Number(sta.data.size)).toBeGreaterThan(Number(els.find((e) => e.data.id === 'p:me')!.data.size));
-    expect(els.find((e) => e.data.id === 'p:정규분포-표준화')!.classes).toContain('archived');
+    expect(els.find((e) => e.data.id === 'p:naïve-bayes')!.classes).toContain('archived');
     expect(els.find((e) => e.data.id === `f:${FACT}`)!.classes).toBe('fact k-mistake');
   });
 
   it('searches titles, aliases and fact text', () => {
     const els = toElements(view());
-    expect([...searchNodes(els, '통계')]).toEqual(['p:sta301']);
-    expect([...searchNodes(els, '변환 실수')]).toEqual([`f:${FACT}`]);
+    expect([...searchNodes(els, 'statistics')]).toEqual(['p:sta301']);
+    expect([...searchNodes(els, 'sign mistake')]).toEqual([`f:${FACT}`]);
     expect(searchNodes(els, '  ').size).toBe(0);
   });
 
   it('parses aliases from a comma list', () => {
-    expect(aliasesFromInput(' 통계, STA , 통계,\n확률 ')).toEqual(['통계', 'STA', '확률']);
+    expect(aliasesFromInput(' Statistics, STA , Statistics,\nProbability ')).toEqual(['Statistics', 'STA', 'Probability']);
     expect(aliasesFromInput('')).toEqual([]);
   });
 
@@ -115,12 +115,12 @@ describe('knowledge client (dashboard key, server side)', () => {
     writeFileSync(keyFile, 'k'.repeat(40) + '\n');
     const fetch = vi.fn(async () => new Response(JSON.stringify({ changed: true, fact: { id: FACT } }), { status: 200 }));
     vi.stubGlobal('fetch', fetch);
-    await kb.knowledge.editFact(FACT, { kind: null, reason: '종류 없음이 맞음' });
+    await kb.knowledge.editFact(FACT, { kind: null, reason: 'no kind is right' });
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`http://knowledge.test:8092/edit/facts/${FACT}`);
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['X-Knowledge-Key']).toBe('k'.repeat(40));
-    expect(JSON.parse(String(init.body))).toEqual({ kind: null, reason: '종류 없음이 맞음' });
+    expect(JSON.parse(String(init.body))).toEqual({ kind: null, reason: 'no kind is right' });
     await kb.knowledge.graph({ facts: true, archived: false });
     expect((fetch.mock.calls[1] as unknown as [string])[0]).toBe('http://knowledge.test:8092/graph/view?facts=1&archived=0');
   });

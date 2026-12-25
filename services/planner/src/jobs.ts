@@ -187,7 +187,7 @@ export class Jobs {
 
   /**
    * Exact-time messages (remind_at): each due alarm is sent once, alone, at its time. One that is due while the
-   * planner was down is sent as soon as it runs again, marked late ("늦음 N분"). The notifier key makes a resend
+   * planner was down is sent as soon as it runs again, marked late ("N min late"). The notifier key makes a resend
    * after a crash a duplicate, not a second message. A notifier that rejects the message (400) marks the alarm
    * failed (recorded, not retried); anything else is retried on the next tick.
    */

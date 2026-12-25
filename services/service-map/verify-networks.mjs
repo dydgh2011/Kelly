@@ -24,7 +24,7 @@ const REPO = path.resolve(HERE, '..', '..');
 
 // Calls the collector cannot see (their value is not a plain http:// URL). They must stay reachable.
 export const HIDDEN_LINKS = [
-  { from: 'controller', to: 'hermes', why: 'CONTROLLER_STATUS_PROBES=hermes=http://hermes:9119/ (상태 확인)' },
+  { from: 'controller', to: 'hermes', why: 'CONTROLLER_STATUS_PROBES=hermes=http://hermes:9119/ (status probe)' },
 ];
 // Services that must have NO route to the internet after hardening.
 export const EXPECT_NO_INTERNET = ['hermes-broker', 'test-runner'];
@@ -72,35 +72,35 @@ export function check({ before, after, live }) {
   const afterUnused = after.findings.filter((f) => f.code === 'reachable-unused');
   const previousPairs = new Set(beforeUnused.map((f) => pair(...f.services)));
   const newPairs = afterUnused.filter((f) => !previousPairs.has(pair(...f.services)));
-  add(newPairs.length === 0, `reachable-unused 새 연결 없음 (${beforeUnused.length} → ${afterUnused.length})`,
+  add(newPairs.length === 0, `reachable-unused: no new pair (${beforeUnused.length} → ${afterUnused.length})`,
     newPairs.map((f) => f.services.join(' ↔ ')).join(', '));
 
   const afterLinks = new Map(after.links.map((l) => [`${l.from}>${l.to}`, l]));
   const missing = live.links.filter((l) => !afterLinks.get(`${l.from}>${l.to}`)?.networks.length);
-  add(missing.length === 0, `라이브 링크 ${live.links.length}개 모두 유지`, missing.map((l) => `${l.from} → ${l.to}`).join(', '));
+  add(missing.length === 0, `all ${live.links.length} live links kept`, missing.map((l) => `${l.from} → ${l.to}`).join(', '));
 
   const netsOf = new Map(after.services.map((s) => [s.id, new Set(s.networks)]));
   const hiddenBroken = HIDDEN_LINKS.filter((h) => ![...(netsOf.get(h.from) || [])].some((n) => netsOf.get(h.to)?.has(n)));
-  add(hiddenBroken.length === 0, `숨은 호출 ${HIDDEN_LINKS.length}개 유지 (${HIDDEN_LINKS.map((h) => `${h.from} → ${h.to}`).join(', ')})`, hiddenBroken.map((h) => h.why).join(', '));
+  add(hiddenBroken.length === 0, `${HIDDEN_LINKS.length} hidden call(s) kept (${HIDDEN_LINKS.map((h) => `${h.from} → ${h.to}`).join(', ')})`, hiddenBroken.map((h) => h.why).join(', '));
 
-  add(count(after, 'port-exposed') === 0, 'port-exposed = 0 (127.0.0.1만)');
+  add(count(after, 'port-exposed') === 0, 'port-exposed = 0 (127.0.0.1 only)');
   const portsOf = (m) => new Map(m.services.map((s) => [s.id, JSON.stringify(s.ports)]));
   const pb = portsOf(before);
   const changedPorts = after.services.filter((s) => pb.has(s.id) && pb.get(s.id) !== JSON.stringify(s.ports)).map((s) => s.id);
-  add(changedPorts.length === 0, '포트 바인딩 변화 없음', changedPorts.join(', '));
+  add(changedPorts.length === 0, 'port bindings unchanged', changedPorts.join(', '));
 
   const netInternal = new Map(after.networks.map((n) => [n.id, n.internal]));
   const unpublishable = after.services.filter((s) => s.ports.length && !s.networks.some((n) => !netInternal.get(n))).map((s) => s.id);
-  add(unpublishable.length === 0, '포트를 여는 서비스는 internal 아닌 네트워크가 하나 이상', unpublishable.join(', '));
+  add(unpublishable.length === 0, 'every service that publishes a port has a non-internal network', unpublishable.join(', '));
 
   const shared = after.networks.filter((n) => !n.internal && n.members.length !== 1);
-  add(shared.length === 0, '인터넷 되는(internal 아닌) 네트워크는 서비스 하나 전용', shared.map((n) => `${n.id}: ${n.members.join(', ')}`).join('; '));
+  add(shared.length === 0, 'every network with internet access (not internal) belongs to one service', shared.map((n) => `${n.id}: ${n.members.join(', ')}`).join('; '));
 
   const online = after.services.filter((s) => EXPECT_NO_INTERNET.includes(s.id) && s.internet).map((s) => s.id);
-  add(online.length === 0, `인터넷 없어야 하는 서비스: ${EXPECT_NO_INTERNET.join(', ')}`, online.join(', '));
+  add(online.length === 0, `services without internet access: ${EXPECT_NO_INTERNET.join(', ')}`, online.join(', '));
 
   const lostServices = before.services.filter((s) => !netsOf.has(s.id)).map((s) => s.id);
-  add(lostServices.length === 0, '서비스 목록 그대로', lostServices.join(', '));
+  add(lostServices.length === 0, 'service list unchanged', lostServices.join(', '));
   return checks;
 }
 
@@ -146,22 +146,22 @@ function main() {
     process.stdout.write(JSON.stringify({ checks, beforeMatchesLive, pool, before: summary(before), after: summary(after) }, null, 2) + '\n');
   } else {
     const ib = new Map(before.services.map((s) => [s.id, s]));
-    console.log(`파일: ${files.join(' ')}\n이 체크아웃: ${REPO}\n라이브: ${liveDir} (지도 ${path.relative(liveDir, liveMapFile)}, 생성 ${live.generatedAt})\n`);
-    console.log('서비스별 인터넷 (전 → 후)');
-    console.log(table([['서비스', '전', '후', '포트', '후 네트워크'], ...after.services.map((s) => [s.id, ib.get(s.id)?.internet ? '예' : '아니오', s.internet ? '예' : '아니오', s.ports.map((p) => `${p.hostIp}:${p.published}`).join(' ') || '-', s.networks.join(', ')])]));
-    console.log('\n네트워크 (후, * = internal)');
+    console.log(`Files: ${files.join(' ')}\nThis checkout: ${REPO}\nLive: ${liveDir} (map ${path.relative(liveDir, liveMapFile)}, generated ${live.generatedAt})\n`);
+    console.log('Internet access per service (before → after)');
+    console.log(table([['service', 'before', 'after', 'ports', 'networks after'], ...after.services.map((s) => [s.id, ib.get(s.id)?.internet ? 'yes' : 'no', s.internet ? 'yes' : 'no', s.ports.map((p) => `${p.hostIp}:${p.published}`).join(' ') || '-', s.networks.join(', ')])]));
+    console.log('\nNetworks (after, * = internal)');
     console.log(table(after.networks.map((n) => [`${n.id}${n.internal ? '*' : ''}`, n.members.join(', ')])));
     const ru = (m) => m.findings.filter((f) => f.code === 'reachable-unused').map((f) => f.services.join(' ↔ '));
-    console.log(`\nreachable-unused 전 (${ru(before).length}): ${ru(before).join('; ')}`);
-    console.log(`reachable-unused 후 (${ru(after).length}): ${ru(after).join('; ') || '-'}`);
-    for (const h of HIDDEN_LINKS) if (ru(after).includes(pair(h.from, h.to).replace('|', ' ↔ '))) console.log(`  └ ${h.from} ↔ ${h.to}: 실제로 쓰는 호출이다 — ${h.why}. 수집기가 이 형식을 못 읽을 뿐.`);
-    console.log(`\n전 렌더 = 라이브 지도: ${beforeMatchesLive ? '같음' : '다름 (라이브 스택이 지금 파일과 다르게 떠 있다)'}`);
-    console.log(`주소 풀: 필요 ${pool.needed}개(+repo-egress 포함) + 다른 프로젝트 ${pool.otherNetworks}개 / 추정 용량 ${pool.capacity} → 여유 ${pool.spare}`);
-    console.log('\n검사');
+    console.log(`\nreachable-unused before (${ru(before).length}): ${ru(before).join('; ')}`);
+    console.log(`reachable-unused after (${ru(after).length}): ${ru(after).join('; ') || '-'}`);
+    for (const h of HIDDEN_LINKS) if (ru(after).includes(pair(h.from, h.to).replace('|', ' ↔ '))) console.log(`  └ ${h.from} ↔ ${h.to}: really used — ${h.why}. The collector just cannot read this form.`);
+    console.log(`\nRender before = live map: ${beforeMatchesLive ? 'same' : 'different (the live stack was started from other files)'}`);
+    console.log(`Address pool: ${pool.needed} needed (with repo-egress) + ${pool.otherNetworks} of other projects / estimated capacity ${pool.capacity} → ${pool.spare} spare`);
+    console.log('\nChecks');
     for (const c of checks) console.log(`  ${c.ok ? 'PASS' : 'FAIL'}  ${c.name}${c.detail ? `  — ${c.detail}` : ''}`);
   }
   const ok = checks.every((c) => c.ok) && beforeMatchesLive && pool.spare >= 0;
-  if (!opt.json) console.log(ok ? '\n결과: 통과' : '\n결과: 실패');
+  if (!opt.json) console.log(ok ? '\nResult: passed' : '\nResult: failed');
   process.exit(ok ? 0 : 1);
 }
 

@@ -4,7 +4,7 @@ stdin, one JSON line per message: {"text": "...", "new": true (a new conversatio
 stdout, one line per answer: KT_RESULT {json}
 
 One process for the whole test, like the gateway: the plugins keep the times the owner said and the changes they showed
-in memory. (With a process per message "중복되게해줘" was blocked because the "3시" of the message before was gone.)
+in memory. (With a process per message "keep both" was blocked because the "at 3" of the message before was gone.)
 
 Hermes' own agent, config, SOUL, skills and plugins run unchanged. What the gateway adds is added here too: platform
 "discord", its toolsets, and the message time in front of the text (the stored message stays clean).

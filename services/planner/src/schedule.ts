@@ -89,14 +89,14 @@ export const DEFAULT_SETTINGS: Settings = {
   sleepStart: '23:00',
   sleepEnd: '06:00',
   lastBus: null,
-  homePlace: '집',
+  homePlace: 'Home',
   places: [],
   travel: [],
-  protectedEvents: ['exam', 'test', '시험', '기말'],
+  protectedEvents: ['exam', 'test', 'midterm'],
   fixedEvents: [],
-  noDraftExamWords: ['final', '기말'],
-  // meals, breaks, shower, wake-up in the final-exam plan (data/plans/final-exam-2026): no reminder (2026-11-26)
-  quietEvents: ['점심', '저녁', '아침', '간식', '쉬기', '샤워', '기상'],
+  noDraftExamWords: ['final'],
+  // meals, breaks, shower, wake-up: no reminder
+  quietEvents: ['Lunch', 'Dinner', 'Breakfast', 'Snack', 'Break', 'Shower', 'Wake up'],
   bundleMinutes: 30,
   draftAt: null,
 };

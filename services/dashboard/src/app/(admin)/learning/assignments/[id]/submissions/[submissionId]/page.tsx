@@ -6,7 +6,7 @@ import { learning, LearningError } from '@/lib/learning';
 import type { AssignmentDetail, RubricVersion } from '@/lib/learning-types';
 import { fileHref, formatBytes, LEARNING_UUID, submissionHref, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import type { Dict } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +48,8 @@ export default async function SubmissionPage({ params, searchParams }: {
   params: Promise<{ id: string; submissionId: string }>;
   searchParams: LearningSearchParams;
 }) {
-  const [{ id, submissionId }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id, submissionId }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.learnSubmission;
   const a = t.learnAssignments;
   if (!LEARNING_UUID.test(id) || !LEARNING_UUID.test(submissionId)) notFound();

@@ -6,7 +6,7 @@ import { parseReport, workerState } from '@/lib/report';
 import { decidable, reviewWarnings, testsOf } from '@/lib/review';
 import type { DiffResponse, PublicationStatus, Review, TestValidation } from '@/lib/types';
 import { PublicationPanel } from '@/components/PublicationPanel';
-import { en, ko } from '@/i18n';
+import { en } from '@/i18n';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -103,8 +103,6 @@ describe('reviewWarnings / decidable', () => {
     expect(reviewWarnings(diff(), run('aborted', null), en).map((w) => w.text).join()).toMatch(/aborted.*timeout/);
     expect(reviewWarnings(diff(), { ...run('passed'), commitSha: A }, en).map((w) => w.text)).toContain(en.review.testText.otherCommit(A.slice(0, 12)));
     expect(reviewWarnings(diff(), run('running'), en).map((w) => w.text)).toContain(en.review.testText.inProgress('running'));
-    // the same warning in Korean comes from the Korean dictionary
-    expect(reviewWarnings(diff(), run('running'), ko).map((w) => w.text)).toContain(ko.review.testText.inProgress('running'));
     expect(decidable(diff())?.headSha).toBe(B);
   });
   it('flags truncation, binary, sensitive and old tasks without patch', () => {

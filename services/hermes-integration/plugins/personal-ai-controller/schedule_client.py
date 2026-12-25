@@ -12,7 +12,7 @@ The owner's rules (2026-12-22):
   Q3 the day would end after sleepStart: nothing is decided, the choices are shown
   Q4 several removals at once, or a repeating one: the list is shown and asked once
 A question is kept as `pending`; the owner's next message is read as its answer by code.
-Every run is appended to schedule/ops.jsonl; the last ones are what "되돌려줘" takes back.
+Every run is appended to schedule/ops.jsonl; the last ones are what "undo" takes back.
 """
 
 from __future__ import annotations
@@ -43,8 +43,8 @@ CliError = client_lib.CliError
 to_min, hhmm = words.to_min, words.hhmm
 
 # As in the planner (anchors.ts, planner.ts).
-TRAVEL = re.compile(r"이동|출발|travel|commute|\bbus\b|버스", re.I)
-EXAM = re.compile(r"final exam|midterm|term test|\btest\s*\d|\bquiz\b|\bexam\b|기말|중간고사|시험|퀴즈", re.I)
+TRAVEL = re.compile(r"travel|commute|\bbus\b", re.I)
+EXAM = re.compile(r"final exam|midterm|term test|\btest\s*\d|\bquiz\b|\bexam\b", re.I)
 SEARCH_DAYS = 7        # how far a moved study item may go
 DEFAULT_MINUTES = 60   # Q2: a new item without a length; the answer names it
 PENDING_HOURS = 12
@@ -273,11 +273,11 @@ class Run:
         self.displaced: set[str] = set()                 # moved out of the way by code (Q1)
         self.notes: list[str] = []
         self.checks: list[tuple[str, str, int, int]] = []  # (id, day, start, end) that must be true afterwards
-        self.chain: tuple[date, int] | None = None       # end of the command before ("그다음")
+        self.chain: tuple[date, int] | None = None       # end of the command before ("then")
         self.last_change = 0
         self.wrote = False
         self.planned: set[str] = set()                   # put in by this message: never moved by the next one of it
-        self.gone: dict[str, Any] | None = None          # the one item this message took away ("그 자리에")
+        self.gone: dict[str, Any] | None = None          # the one item this message took away ("in its place")
         self.many = False                                # several items in one message: notes name the item
         self.no_length: list[str] = []
         self.no_time: list[str] = []
@@ -335,7 +335,7 @@ class Run:
         if model and model[0] in said:
             return model[0]
         if model and model[0] == self.today and model[0] + timedelta(days=7) in said:
-            return model[0] + timedelta(days=7)   # "토욜" on a Saturday, read in the whole message as the next one
+            return model[0] + timedelta(days=7)   # "Saturday" on a Saturday, read in the whole message as the next one
         if said and (needed or model):
             if len(said) == 1:
                 return said[0]
@@ -346,7 +346,7 @@ class Run:
         if model and model[0] != self.today and (needed or destination):
             raise Ask(f"{self.label(model[0])} — is that the day? If not, tell me the date.", day=model[0])
         if given and not model and not said and (needed or destination or given.casefold() in self.message.casefold()):
-            # never today by default: "낼 12:30" went into today (2026-12-23)
+            # never today by default: a misspelled "tomorow 12:30" would go into today
             raise Ask(f"I could not tell which date ‘{given}’ is. Please give the date.")
         return None
 
@@ -378,7 +378,7 @@ class Run:
         return to_min(got) if got else None
 
     def say_end(self, given: str | None, day: date, start: int) -> int | None:
-        """The end, only when the owner said it: 11:30 beside "10시로 옮겨줘" was read as 22:00, the other 10 (2026-12-24)."""
+        """The end, only when the owner said it: 11:30 beside "move it to 10" was read as 22:00, the other 10 (2026-12-24)."""
         if not re.fullmatch(r"\d\d:\d\d", str(given or "")):
             return None
         twin = lambda t: {t, hhmm((to_min(t) + 720) % 1440)}  # noqa: E731
@@ -441,17 +441,17 @@ class Run:
         """The one item meant, or a question naming the candidates."""
         if cmd.get("_id"):
             return self.item(cmd["_id"], cmd["_day"])
-        if not day:   # "오늘 MAT301 미니" as the item: the day in it counts when the owner said it too
+        if not day:   # "today's MAT301 mini" as the item: the day in it counts when the owner said it too
             inside = [d for d in words.days_in(str(cmd.get(key) or ""), self.today) if d in words.days_in(self.message, self.today)]
             day = inside[0] if len(inside) == 1 else None
         hits = self.find(cmd.get(key), day, running)
         if not hits and day == self.today and words.coming_weekday(self.message, self.today):
             day = words.coming_weekday(self.message, self.today)
             hits = self.find(cmd.get(key), day, running)
-        if not hits and day == self.today and words.RFC_DAYS[day.weekday()] in words.weekdays_in(self.message) and not re.search(r"\btoday\b|\btonight\b|오늘", self.message, re.I):
+        if not hits and day == self.today and words.RFC_DAYS[day.weekday()] in words.weekdays_in(self.message) and not re.search(r"\btoday\b|\btonight\b", self.message, re.I):
             hits = self.find(cmd.get(key), day + timedelta(days=7), running)      # "grandma is busy sunday, saturday 11am works" on a Sunday (H31, 2026-12-24)
         if not hits and day and self.today < day < self.today + timedelta(days=7) and len(words.weekdays_in(self.message)) == 1 \
-                and not re.search(r"\btomorrow\b|\bthis\b|내일|모레|이번|\d\s*일", self.message, re.I):
+                and not re.search(r"\btomorrow\b|\bthis\b", self.message, re.I):
             hits = self.find(cmd.get(key), day + timedelta(days=7), running)      # "skip LeetCode on Sunday" while planning next week (H11, 2026-12-24)
         if not hits and day:
             # "remove the flu shot, I got it today": the item stands on the day the model looked up (H36), or on one other day (H39, 2026-12-24)
@@ -476,7 +476,7 @@ class Run:
         i = hits[0]
         gone = [x for x in self.before.values() if x["date"] == str(self.today)]   # also what this run took away already
         over = not day and i["date"] != str(self.today) and any(self._hit(x, words.tokens(cmd.get(key)), True) for x in self.cal.day(self.today) + gone if not is_class(x))
-        if (over or not self.known(i)) and not cmd.get("_listed"):   # "빼줘" for one that is already over today: the next day's is not meant without a word
+        if (over or not self.known(i)) and not cmd.get("_listed"):   # "remove it" for one that is already over today: the next day's is not meant without a word
             raise Ask(f"{self.label(i['date'])} {self.span(i)} ‘{i['title']}’ — is this the one?",
                       [self.option("Yes", {**cmd, "_id": i["id"], "_day": i["date"]}, yes=True), self.cancel()])
         return i
@@ -494,7 +494,7 @@ class Run:
              taken: list[tuple[int, int]] = ()) -> int | None:
         """Start of a free slot on day d: the first one, or the one closest to `near`."""
         rows = [i for i in self.cal.day(d) if i["id"] not in skip and not (over_class and self.skippable_class(i))]
-        wake = max((i["end"] for i in rows if re.match(r"기상|wake", i["title"], re.I)), default=8 * 60)
+        wake = max((i["end"] for i in rows if re.match(r"wake", i["title"], re.I)), default=8 * 60)
         lo, hi = max(wake, 6 * 60), self.limit()
         if d == self.today:
             lo = max(lo, -(-self.minute // 5) * 5)
@@ -595,7 +595,7 @@ class Run:
         raw = str(c.get("start") or "").strip().casefold()
         if (c.get("_weekly") or not c.get("_said")) and words.repeats(self.message) and (c.get("repeat_days") or words.weekdays_in(self.message)):
             return self.add_series(c, title, category)
-        unsaid = raw not in words.harness.times_in(self.message)   # the model wrote 15:20 for "지금부터"
+        unsaid = raw not in words.harness.times_in(self.message)   # the model wrote 15:20 for "from now"
         now_start = raw == "now" or (unsaid and self.chain is None and not c.get("_start") and bool(words.NOW.search(self.message)))
         follow = self.chain is not None and (raw == "next" or (unsaid and bool(words.NEXT.search(self.message))))
         given = c.get("minutes")
@@ -686,12 +686,12 @@ class Run:
         kept = self.message, self.recent
         self.message, self.recent, self.chain, self.many = c["_said"], [], None, True
         try:
-            if not c.get("start") and not c.get("after"):   # the model left the time out: 10시 is 10:00, 2시 is 14:00
+            if not c.get("start") and not c.get("after"):   # the model left the time out: "at 10" is 10:00, "at 2" is 14:00
                 got = [t for t in sorted(words.clock_spans(self.message)[0][2]) if "08:00" <= t < "20:00"] if words.clock_spans(self.message) else []
                 c = {**c, **({"start": got[0]} if got else {})}
-            if c.get("start") and not c.get("end"):   # "10시-12시" with the start only
+            if c.get("start") and not c.get("end"):   # "10:00-12:00" with the start only
                 spans = words.clock_spans(self.message)
-                if len(spans) == 2 and re.fullmatch(r"\s*(?:[-~–]|부터)\s*", self.message[spans[0][1]:spans[1][0]]):
+                if len(spans) == 2 and re.fullmatch(r"\s*(?:[-~–]|to|until|till)\s*", self.message[spans[0][1]:spans[1][0]]):
                     late = [t for t in sorted(spans[1][2]) if t > str(c["start"])]
                     c = {**c, **({"end": late[0]} if late else {})}
             self.add(c)
@@ -727,7 +727,7 @@ class Run:
         raise Ask(f"There is no free {length} min on {self.label(day)}. What should I do with ‘{title}’?", options + [self.cancel()])
 
     def push(self, day: date, start: int, length: int, c: dict[str, Any], title: str) -> None:
-        """"지금부터 …": what is running stops now, everything after it comes later."""
+        """"from now …": what is running stops now, everything after it comes later."""
         running = [i for i in self.clashes(day, start, start + 1) if not self.fixed(i) and i["start"] < start]
         body = {"date": str(day), "at": hhmm(start), "extendMinutes": length}
         view = planner_client._post(self.client, "/reflow", {**body, "dryRun": True})
@@ -774,7 +774,7 @@ class Run:
         length = self.minutes(c.get("minutes")) if end is None else None
         if not days or start is None or (end is None and not length):
             raise Ask("A repeating item needs its weekdays, a start time, and an end time or length. Please tell me what is missing.")
-        # The weekday names of the repeat are days too ("월요일부터"): a first day needs a date or a word like 다음 주.
+        # The weekday names of the repeat are days too ("from Monday"): a first day needs a date or a word like next week.
         dated = words.series_dates(self.message, self.today)
         begins = bool(words.FROM.search(self.message))
         first = dated[0] if len(dated) >= 2 or (dated and begins and not words.UNTIL.search(self.message)) else self.today
@@ -807,7 +807,7 @@ class Run:
         relative = not c.get("_to") and len(said) <= 1 and not words.names_destination_day(self.message) and bool(words.shifted_day(self.message, self.today))
         to = self.new_day(c, "to_day") if (c.get("_to") or c.get("to_day")) and not relative else None
         if not c.get("_id") and to is None and words.names_destination_day(self.message) and len(said) == 1:
-            day, to = None, said[0]        # "내일로 넘겨줘": the day is where it goes
+            day, to = None, said[0]        # "push it to tomorrow": the day is where it goes
         if to is None and not c.get("_id") and len(said) == 2 and words.destination_day(self.message, self.today) in said:
             to = words.destination_day(self.message, self.today)     # "Friday's gym to Saturday at 10" with one day given
             day = next(d for d in said if d != to)
@@ -824,9 +824,9 @@ class Run:
         by = c.get("by_minutes") or 0
         if to is None and by and not relative and len(said) == 1 and self.today <= said[0] != home and (not said_amount or (by % 1440 == 0 and home + timedelta(days=by // 1440) == said[0])):
             to = said[0]      # the day left out and only 2880 minutes sent: the one day the owner named is where it goes (H27, 2026-12-24)
-        if to == self.today < home and not re.search(r"\btoday\b|\btonight\b|오늘", self.message, re.I):
+        if to == self.today < home and not re.search(r"\btoday\b|\btonight\b", self.message, re.I):
             to += timedelta(days=7)      # "the concert is on Sunday, not Saturday", said on a Sunday (H23, 2026-12-24)
-        lone = to and not c.get("_to") and words.weekdays_in(self.message) and not re.search(r"\btoday\b|\btonight\b|\btomorrow\b|\bthis\b|오늘|내일|모레|이번|\d\s*일|\d/\d", self.message, re.I)
+        lone = to and not c.get("_to") and words.weekdays_in(self.message) and not re.search(r"\btoday\b|\btonight\b|\btomorrow\b|\bthis\b|\d/\d", self.message, re.I)
         if lone and to < words.monday(home) and (to + timedelta(days=7) - home).days < (home - to).days:
             to += timedelta(days=7)      # Saturday's movie "only on Sunday": the day after it, not the Sunday before (H39, 2026-12-24)
         if c.get("start") == hhmm(i["start"]) and c.get("end") and c["start"] not in words.harness.times_in(self.message):
@@ -867,15 +867,15 @@ class Run:
             if ENDS.search(self.message) and not STARTS.search(self.message) and not STILL_ENDS.search(self.message) and not words.harness.times_in(self.message) \
                     and words.direction(self.message) and words.harness.minutes_in(self.message):
                 by, longer, end_only = None, words.direction(self.message) * (abs(longer or by or 1)), True    # "finishes an hour earlier": only its end (H18, 2026-12-24)
-            if by is not None and longer is None and re.search(r"더\s*걸|오래\s*걸|길어[졌지]|\blonger\b|\bmore\s+(?:minutes?|mins?|hours?|time)\b|\bran\s+over\b|\bextend", self.message, re.I):
+            if by is not None and longer is None and re.search(r"\blonger\b|\bmore\s+(?:minutes?|mins?|hours?|time)\b|\bran\s+over\b|\bextend", self.message, re.I):
                 by, longer = None, by
             if by is not None and not words.direction(self.message) and TAKES.search(self.message):
-                by = None   # "50분이 걸려" is how long it takes, never how far it moves
+                by = None   # "it takes 50 minutes" is how long it takes, never how far it moves
             if by is not None and longer is None and words.harness.times_in(self.message) and not words.harness.minutes_in(self.message):
-                # "면담 2시로 미뤄졌어" came as 60 minutes later: the owner gave the new time (2026-12-24)
+                # "the meeting was pushed to 2" came as 60 minutes later: the owner gave the new time (2026-12-24)
                 c, by = {**c, "start": c.get("start") or hhmm(max(0, i["start"] + by) % 1440)}, None
             if by is None and longer is None and words.direction(self.message) and words.harness.minutes_in(self.message) and not words.harness.times_in(self.message):
-                by = words.direction(self.message)   # "30분 뒤로" with the model's own start and end instead
+                by = words.direction(self.message)   # "30 minutes later" with the model's own start and end instead
             amount = self.minutes(by if by is not None else longer if longer is not None else c.get("minutes"))
             way = words.direction(self.message)
             if start is None and amount and way and STILL_ENDS.search(self.message):   # "starts an hour later but still ends at 9" (H11, 2026-12-24)
@@ -885,7 +885,7 @@ class Run:
                 if len(hits) != 1:
                     raise Ask(f"I could not find one item called ‘{c['after']}’. What time should it move to?")
                 start = hits[0]["end"]
-            elif by is not None or (longer is not None and way and not end_only and not re.search(r"더|길어|짧|걸|longer|shorter|more|extend|shorten|\bcut\b|\btrim\b|takes?", self.message, re.I)):
+            elif by is not None or (longer is not None and way and not end_only and not re.search(r"longer|shorter|more|extend|shorten|\bcut\b|\btrim\b|takes?", self.message, re.I)):
                 if amount is None:
                     raise Ask(f"How many minutes should I move ‘{i['title']}’?")
                 sign = way or (-1 if (by or 0) < 0 else 1)
@@ -944,8 +944,8 @@ class Run:
         if front and start < i["start"] and not mode and c.get("by_minutes") is not None:
             x = front[0]
             raise Ask(f"Moving ‘{i['title']}’ earlier makes it overlap ‘{x['title']}’ ({self.span(x)}). What should I do?", [
-                self.option("Move it and keep both", {**resolved, "_mode": "keep"}, r"겹|둘\s*다|중복|overlap|both"),
-                self.option(f"Move ‘{x['title']}’ to other free time", {**resolved, "_mode": "clear"}, r"옮|다른|other|free time"), self.cancel()])
+                self.option("Move it and keep both", {**resolved, "_mode": "keep"}, r"overlap|both"),
+                self.option(f"Move ‘{x['title']}’ to other free time", {**resolved, "_mode": "clear"}, r"other|free time"), self.cancel()])
         self.remember(d)
         if mode in ("tomorrow", "merge"):
             self.give_way(c, d)
@@ -961,7 +961,7 @@ class Run:
         if to < self.today:
             raise Ask(f"{self.label(to)} is already over. Which day should it move to?")
         rows = [x for x in self.cal.day(to) if x["id"] != i["id"]]
-        if start is None and (re.search(r"\bsame\s+time\b|같은\s*시간", self.message, re.I)
+        if start is None and (re.search(r"\bsame\s+time\b", self.message, re.I)
                               or not any(x["start"] < i["end"] and i["start"] < x["end"] for x in rows) and (to != self.today or i["start"] >= self.minute)):
             start = i["start"]       # the time it had, also before 8 (H21, 2026-12-24)
         picked = start is None
@@ -1008,7 +1008,7 @@ class Run:
         options = []
         if end <= 1440:
             shown = " · ".join(f"{i['title']} {hhmm(final[i['id']][0])}–{hhmm(final[i['id']][1])}" for i in rows[-3:])
-            options.append(self.option(f"Stay up late: {shown}", {**resolved, "_mode": "late", "_ok": True}, r"늦|새벽|그대로\s*밀|밤|안\s*자|stay|late|push\s+through"))
+            options.append(self.option(f"Stay up late: {shown}", {**resolved, "_mode": "late", "_ok": True}, r"stay|late|push\s+through"))
         # the smallest study item that makes the rest fit
         tail = sorted((i for i in rows if i["category"] in ("study", "task") and not self.fixed(i)), key=lambda i: i["end"] - i["start"])
         fit = next((i for i in tail if i["end"] - i["start"] >= end - self.limit()), None)
@@ -1019,7 +1019,7 @@ class Run:
             if to:
                 full = "" if (to[0] - d).days == 1 else f"{self.label(d + timedelta(days=1))} is full, so "
                 options.append(self.option(f"{full}move ‘{fit['title']}’ ({n} min) to {self.label(to[0])} {hhmm(to[1])}–{hhmm(to[1] + n)}",
-                                           {**resolved, "_mode": "tomorrow", "_give": fit["id"], "_to_slot": [str(to[0]), to[1]]}, r"내일|다른\s*날|넘|미루|미뤄|tomorrow|another\s+day|other\s+day"))
+                                           {**resolved, "_mode": "tomorrow", "_give": fit["id"], "_to_slot": [str(to[0]), to[1]]}, r"tomorrow|another\s+day|other\s+day"))
             code = words.COURSE.search(fit["title"])
             mate = code and next((x for k in range(1, SEARCH_DAYS + 1) for x in self.cal.day(d + timedelta(days=k))
                                   if code[0].casefold() in x["title"].casefold() and x["category"] == "study" and not self.fixed(x)), None)
@@ -1027,7 +1027,7 @@ class Run:
                 room = self.preview(mate, extendMinutes=n)
                 if not self.overflow(room) and not room.get("overlaps"):
                     options.append(self.option(f"Merge ‘{fit['title']}’ ({n} min) into ‘{mate['title']}’ on {self.label(mate['date'])}",
-                                               {**resolved, "_mode": "merge", "_give": fit["id"], "_into": [mate["id"], mate["date"]]}, r"합치|합쳐|같은\s*과목|묶|merge|combine|same\s+course"))
+                                               {**resolved, "_mode": "merge", "_give": fit["id"], "_into": [mate["id"], mate["date"]]}, r"merge|combine|same\s+course"))
         raise Ask(f"{lead} the last item ends at {hhmm(min(end, 1439)) if end < 1440 else 'midnight or later'}, past your bedtime ({hhmm(self.limit())}). What should I do?", options + [self.cancel()])
 
     def give_way(self, c: dict[str, Any], d: date) -> None:
@@ -1060,7 +1060,7 @@ class Run:
         into_day = self.say_day(c.get("into_day"), destination=True) or (said[-1] if said else None)
         day = self.say_day(c.get("day")) if c.get("day") else None
         if not day and len(said) > 1 and said[0] != into_day:
-            day = said[0]   # "오늘 미니는 못 할 거 같아, 일요일 거랑 합쳐줘"
+            day = said[0]   # "I can't do today's mini, merge it with Sunday's"
         i = self.one(c, day if day != into_day else None, "merge")
         if str(into_day) == i["date"]:
             into_day = None
@@ -1083,16 +1083,26 @@ class Run:
         else:
             self.post(f"/events/{i['id']}/remove", {"scope": "series" if series else "this"})
 
+    def one_name(self, listed: list[dict[str, Any]]) -> bool:
+        """The model listed one name on several days, and the owner did not say several: "both", "all", or a plural that is not the name itself ("the STA301 blocks")."""
+        names = {str(x.get("item") or "").strip().casefold() for x in listed}
+        if len(names) != 1 or words.ALL.search(self.message) or EVERYTHING.search(self.message):
+            return False
+        own = set(re.findall(r"[a-z]+", names.pop()))
+        return not any(w not in own and (w[:-1] in own or w in SEVERAL) for w in re.findall(r"[a-z]+s\b", self.message.casefold()))
+
     def remove(self, c: dict[str, Any]) -> None:
         if c.get("_ids"):
             targets = [self.item(x, d) for x, d in c["_ids"]]
         else:
             day = self.say_day(c.get("day"))
             series = bool(c.get("series")) and bool(words.SERIES.search(self.message))
-            # "운동이랑 CSC301 공부 둘 다" names each one; "오늘 공부 다" names none
+            # "both the gym and CSC301 study" names each one; "all of today's study" names none
             named = [x for x in c.get("_multi") or [] if any(words.token_in(t, self.message) for t in words.tokens(x.get("item")) if not words.STUDY.search(t))]
             if c.get("_multi") and not named and words.ALL.search(self.message) and words.STUDY.search(self.message):
-                c = {"do": "remove", "all": True, "item": "study"}   # the model listed what "공부 다" means: code knows
+                c = {"do": "remove", "all": True, "item": "study"}   # the model listed what "all study" means: code knows
+            if c.get("_multi") and not words.days_in(self.message, self.today) and self.one_name(c["_multi"]):
+                c = {**c["_multi"][0], "day": None, "pull_up": c.get("pull_up")}      # "take out the job applications", listed for today and tomorrow by the model
             if c.get("_multi"):
                 targets = []
                 for x in c["_multi"]:
@@ -1136,7 +1146,7 @@ class Run:
             if series:
                 i = targets[0]
                 raise Ask(f"Remove the whole weekly series ‘{i['title']}’ ({date.fromisoformat(i['date']):%A} {self.span(i)})? Past ones go too.",
-                          [self.option("Yes, remove the whole series", c, yes=True), self.option("Remove only this one", {**c, "_series": False}, r"이번|한\s*번|하나만|only|just|once|this\s+(?:one|time|week)"), self.cancel()])
+                          [self.option("Yes, remove the whole series", c, yes=True), self.option("Remove only this one", {**c, "_series": False}, r"only|just|once|this\s+(?:one|time|week)"), self.cancel()])
             if len(targets) > 1:
                 rows = "\n".join(f"- {self.label(i['date'])} {self.span(i)} {i['title']}" for i in targets)
                 raise Ask(f"Remove these {len(targets)}?\n{rows}", [self.option("Yes, remove them all", c, yes=True), self.cancel()])
@@ -1171,7 +1181,7 @@ class Run:
         if minutes is None or not c.get("from_place") or not c.get("to_place"):
             raise Ask("From where to where, and how many minutes does it take?")
         body = {"from": c["from_place"], "to": c["to_place"], "minutes": minutes, "apply": True, "days": 30,
-                "bothDirections": bool(re.search(r"왕복|양쪽|오가|both|round\s*trip|(?:each|either)\s+way|back\s+and\s+forth", self.message, re.I))}
+                "bothDirections": bool(re.search(r"both|round\s*trip|(?:each|either)\s+way|back\s+and\s+forth", self.message, re.I))}
         look = planner_client._post_bulk(self.client, "/travel", {**body, "dryRun": True})
         view = look.get("applied") or {}
         days = sorted({x["date"] for k in ("changes", "notFitted") for x in view.get(k) or []})
@@ -1276,7 +1286,7 @@ class Run:
         saved = self.save_op(commands, state) if self.wrote else None
         if question:
             q, rest = question
-            text = words.particles(q.text) + "".join(f"\n{k}) {o['label']}" for k, o in enumerate(q.options, 1))
+            text = q.text + "".join(f"\n{k}) {o['label']}" for k, o in enumerate(q.options, 1))
             parts.append(text)
             state = "asked"
             kept = self.store.read()
@@ -1284,7 +1294,7 @@ class Run:
             self.store.write(kept)
         elif lines and not self.undoing:
             parts.append("To take it back, say “undo”.")
-        answer = words.particles("\n\n".join(parts) if parts else "There is nothing to change.")
+        answer = "\n\n".join(parts) if parts else "There is nothing to change."
         self.store.log({"at": self.now.isoformat(), "owner": self.typed, "commands": commands, "state": state, "answer": answer, "op": saved})
         return {"state": state, "answer": answer, "changed": len(lines)}
 
@@ -1383,7 +1393,7 @@ class Run:
 # ---- the owner's answer to an open question -------------------------------------------------------------------
 
 def next_turn(store: Store) -> None:
-    """A question is answered by the owner's next message only: later an "응" may be about something else."""
+    """A question is answered by the owner's next message only: later a "yes" may be about something else."""
     state = store.read()
     if state.get("pending"):
         state["pending"] = None if state["pending"].get("seen") else {**state["pending"], "seen": True}
@@ -1391,7 +1401,7 @@ def next_turn(store: Store) -> None:
 
 
 def by_code(client: Any, message: str, now: datetime | None = None, store: Store | None = None) -> str | None:
-    """Messages that need no model: the answer to the open question, "되돌려줘", "중복되게 해줘"."""
+    """Messages that need no model: the answer to the open question, "undo", "keep both"."""
     store, now = store or STORE, now or local_now()
     typed, message = message, words.read(message)
     pending = open_question(store, now)
@@ -1411,12 +1421,12 @@ def by_code(client: Any, message: str, now: datetime | None = None, store: Store
     return not_done(run) or still_there(run)
 
 
-_NOT_DONE = re.compile(r"(?:스킵|패스)\s?했|건너뛰었|(못|안)\s?했(어|다|음|네|는데|습니다)|못\s?함|\b(?:did ?n[o']?t|could ?n[o']?t|never)\s+(?:\w+\s+){0,2}?(?:do|finish|go|make|manage|get\s+to)\b|\bskipped\b|\bmissed\b", re.I)
-_MORE = re.compile(r"옮|넘겨|넘길|미뤄|미루|합쳐|넣어|바꿔|다시|내일|취소|\b(?:move|push|resched\w*|tomorrow|add|put|again|instead|merge|cancel\w*|to)\b(?!\s+(?:do|go|finish)\b)", re.I)
+_NOT_DONE = re.compile(r"\b(?:did ?n[o']?t|could ?n[o']?t|never)\s+(?:\w+\s+){0,2}?(?:do|finish|go|make|manage|get\s+to)\b|\bskipped\b|\bmissed\b", re.I)
+_MORE = re.compile(r"\b(?:move|push|resched\w*|tomorrow|add|put|again|instead|merge|cancel\w*|to)\b(?!\s+(?:do|go|finish)\b)", re.I)
 
 
 def not_done(run: Run) -> str | None:
-    """"오늘 LeetCode 못 했어 피곤해서": a report on one planned item that has begun. Code files it, with the owner's
+    """"didn't do LeetCode today, too tired": a report on one planned item that has begun. Code files it, with the owner's
     words as the reason (a model wrote it into the knowledge store instead, 2026-12-23)."""
     text = run.message
     if len(text) > 80 or not _NOT_DONE.search(text) or words.is_question(text) or _MORE.search(text) or words.REMOVE.search(text) or words.direction(text):
@@ -1436,11 +1446,11 @@ def not_done(run: Run) -> str | None:
     return answer
 
 
-_REMOVED = re.compile(r"(?:삭제|취소)\s*(?:했|됐|된)|지웠|지워졌|뺐|빠졌|없앴|없어졌|\b(?:delet|remov|cancel)\w*|\bgone\b|\btak(?:e|en)\s+(?:off|out)\b", re.I)
+_REMOVED = re.compile(r"\b(?:delet|remov|cancel)\w*|\bgone\b|\btak(?:e|en)\s+(?:off|out)\b", re.I)
 
 
 def still_there(run: Run) -> str | None:
-    """"오늘 구인공고 일정 삭제했어?": the calendar answers, when the item is there."""
+    """"did you remove today's job search?": the calendar answers, when the item is there."""
     text = run.message
     if len(text) > 60 or not words.is_question(text) or not _REMOVED.search(text):
         return None
@@ -1476,7 +1486,7 @@ def read_answer(pending: dict[str, Any], message: str) -> dict[str, Any] | None:
     yes = [o for o in options if o.get("yes")]
     if yes and (words.YES.search(message)):
         return yes[0]
-    # "이 중 어느 것?": the owner names one (its time or a word only it has)
+    # "which of these?": the owner names one (its time or a word only it has)
     times = words.harness.times_in(message)
     named = [o for o in options if o["run"] and (any(t in o["label"] for t in times) or any(len(w) > 1 and words.token_in(w, o["label"]) for w in words.tokens(message)))]
     return named[0] if len(named) == 1 else None
@@ -1517,7 +1527,7 @@ def _clean(commands: Any) -> list[dict[str, Any]]:
     return out
 
 
-_MEALS = ((re.compile(r"\bbreakfast\b|아침", re.I), 8 * 60), (re.compile(r"\b(?:lunch|brunch)\b|점심", re.I), 12 * 60 + 30), (re.compile(r"\b(?:dinner|supper)\b|저녁", re.I), 18 * 60 + 30))
+_MEALS = ((re.compile(r"\bbreakfast\b", re.I), 8 * 60), (re.compile(r"\b(?:lunch|brunch)\b", re.I), 12 * 60 + 30), (re.compile(r"\b(?:dinner|supper)\b", re.I), 18 * 60 + 30))
 
 
 def meal_time(title: str) -> int | None:
@@ -1536,7 +1546,7 @@ def fill_time(commands: list[dict[str, Any]], message: str) -> list[dict[str, An
     c, spans = commands[0], words.clock_spans(message)
     if len(spans) != 1 or any(c.get(k) for k in ("start", "end", "after", "by_minutes", "longer_by", "said", "repeat_days")):
         return commands
-    if re.search(r"\b(?:by|until|till|before|after)\s*$|\bfrom\s*$", message[:spans[0][0]], re.I) or re.match(r"\s*(?:까지|전|이후|부터)", message[spans[0][1]:]):
+    if re.search(r"\b(?:by|until|till|before|after)\s*$|\bfrom\s*$", message[:spans[0][0]], re.I):
         return commands
     if re.search(ENDS.pattern + r"\s*(?:at|by|around|about)?\s*$", message[:spans[0][0]], re.I):
         return commands   # "choir ends at 8:30" became a choir that starts at 8:30 in the morning (2026-12-24)
@@ -1564,16 +1574,16 @@ def new_or_moved(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any
 
 
 def right_verb(commands: list[dict[str, Any]], message: str, today: date) -> list[dict[str, Any]]:
-    """The owner's verb wins over the model's command ("구인공고 시간을 빼내" came as move -120, 2026-12-23)."""
+    """The owner's verb wins over the model's command ("take the job search off" came as move -120)."""
     if any(c["do"] == "add" for c in commands) and not words.REMOVE.search(message):
-        def swapped(c: dict[str, Any]) -> bool:   # "헬스 말고 통화": the owner named what goes
+        def swapped(c: dict[str, Any]) -> bool:   # "a call instead of the gym": the owner named what goes
             return bool(words.INSTEAD.search(message)) and all(words.mentions(message, str(x.get("item") or "")) for x in c.get("_multi") or [c])
         commands = [c for c in commands if c["do"] != "remove" or swapped(c)]   # what a new item overlaps is moved by code, never removed
     if [c["do"] for c in commands] == ["remove", "add"] and "_multi" not in commands[0]:
         gone, new = commands
         a, b = set(words.tokens(gone.get("item"))), set(words.tokens(new.get("title")))
         if a and b and (a <= b or b <= a) and not gone.get("all") and not gone.get("series") and (new.get("start") or new.get("day")):
-            # taken away and put in again is a move: the item keeps its length ("금요일 운동은 못 할 거 같아 토요일 10시로 옮겨줘")
+            # taken away and put in again is a move: the item keeps its length ("I can't do Friday's gym, move it to Saturday at 10")
             return [{"do": "move", "item": gone["item"], **({"day": gone["day"]} if gone.get("day") else {}),
                      **({"to_day": new["day"]} if new.get("day") else {}), **{k: new[k] for k in ("start", "end", "minutes", "after") if new.get(k)}}]
     merged = [set(words.tokens(c.get("item"))) for c in commands if c["do"] == "merge"]
@@ -1596,38 +1606,40 @@ def right_verb(commands: list[dict[str, Any]], message: str, today: date) -> lis
     moved = words.direction(message) or amount or words.harness.times_in(message) or words.names_destination_day(message)
     # "Sarah can't make it Wednesday, how about Friday same time" names where it goes: never a removal (H6, 2026-12-24)
     moved = moved or len(words.days_in(message, today)) > 1 or re.search(r"\b(?:how|what)\s+about\b|\binstead\b|\bsame\s+time\b", message, re.I)
-    if c["do"] == "move" and words.REMOVE.search(message) and not moved and not re.search(r"옮|바꿔|바꾸|\bmove\b|\breschedul|\bshift\b", message, re.I):
+    if c["do"] == "move" and words.REMOVE.search(message) and not moved and not re.search(r"\bmove\b|\breschedul|\bshift\b", message, re.I):
         return [{"do": "remove", **{k: v for k, v in c.items() if k in ("item", "day")}}]
     if c["do"] == "remove" and not words.REMOVE.search(message) and words.direction(message) and len(amount) == 1:
         return [{"do": "move", "by_minutes": words.direction(message) * next(iter(amount)), **{k: v for k, v in c.items() if k in ("item", "day")}}]
     return commands
 
 
-EVERYTHING = re.compile(r"\beverything\b|\ball\b|\bboth\b|전부|모두|둘\s*다", re.I)      # "shift everything on Wednesday one hour later" names none (H14, 2026-12-24)
+SEVERAL = {"blocks", "sessions", "events", "items", "entries", "ones", "times", "days"}
+EVERYTHING = re.compile(r"\beverything\b|\ball\b|\bboth\b", re.I)      # "shift everything on Wednesday one hour later" names none (H14, 2026-12-24)
 ENDS = re.compile(r"\b(?:ends?|ending|finish(?:es|ing)?|wraps?\s+up|is\s+over)\b", re.I)
 STARTS = re.compile(r"\b(?:starts?|starting|begins?)\b", re.I)
-STILL_ENDS = re.compile(r"\bstill\s+(?:ends?|finish(?:es)?|is\s+over|goes\s+(?:to|until))\b|\b(?:ends?|ending|finish(?:es|ing)?)\s+at\s+the\s+same\s+time\b|\bsame\s+(?:end|finish)|\bend(?:\s+time)?\s+stays\b|끝나는\s*(?:시간|건|거)[은는]?\s*(?:같|그대로)", re.I)
-TAKES = re.compile(r"걸(?:리|려|렸|린|릴)|\btakes?\b|\btook\b|\bis\s+(?:now\s+)?(?:actually\s+)?\d+\s*min", re.I)
-SHORTER = re.compile(r"\bshorter\b|\bshorten|\bcut\b|\btrim\b|\breduce|\bless\b|줄여|줄이|짧", re.I)
-LONGER = re.compile(r"\blonger\b|\bextend|\bmore\b|늘려|늘리|길게|더", re.I)
-LASTS = re.compile(r"\b(?:takes?|taking|lasts?|be|is)\b|걸", re.I)
-MORE = re.compile(r"\bmore\b|\blonger\b|\bextra\b|\banother\b|\badditional|\bover\b|\bshorter\b|\bless\b|더|짧|줄|늘", re.I)
-TO_LENGTH = re.compile(r"\bto\s+(?:just\s+|only\s+)?\d+(?:\.5)?\s*(?:hours?|hrs?|h|minutes?|mins?|m)\b|(?:시간|분|반)\s*(?:으)?로", re.I)
-_FROM = re.compile(r"\s*(?:에서|부터|→|->|to\b)", re.I)
+STILL_ENDS = re.compile(r"\bstill\s+(?:ends?|finish(?:es)?|is\s+over|goes\s+(?:to|until))\b|\b(?:ends?|ending|finish(?:es|ing)?)\s+at\s+the\s+same\s+time\b|\bsame\s+(?:end|finish)|\bend(?:\s+time)?\s+stays\b", re.I)
+TAKES = re.compile(r"\btakes?\b|\btook\b|\bis\s+(?:now\s+)?(?:actually\s+)?\d+\s*min", re.I)
+SHORTER = re.compile(r"\bshorter\b|\bshorten|\bcut\b|\btrim\b|\breduce|\bless\b", re.I)
+LONGER = re.compile(r"\blonger\b|\bextend|\bmore\b", re.I)
+LASTS = re.compile(r"\b(?:takes?|taking|lasts?|be|is)\b", re.I)
+MORE = re.compile(r"\bmore\b|\blonger\b|\bextra\b|\banother\b|\badditional|\bover\b|\bshorter\b|\bless\b", re.I)
+TO_LENGTH = re.compile(r"\bto\s+(?:just\s+|only\s+)?\d+(?:\.5)?\s*(?:hours?|hrs?|h|minutes?|mins?|m)\b", re.I)
+_FROM = re.compile(r"\s*(?:→|->|to\b)", re.I)
 
 
 def trip_in(run: Run) -> dict[str, Any] | None:
-    """"northgate에서 lakeside 돌아오는게 40분이 아닌 50분이 걸려": a new travel time between two places of the settings."""
+    """"from Northgate to Lakeside takes 50 minutes, not 40" and "home from Lakeside takes 45 minutes": a new travel time between two places of the settings."""
     text = run.message
     minutes = words.pick_minutes(None, text, [])
-    if minutes is None or not TAKES.search(text) or re.search(r"더\s*걸|\blonger\b|\bmore\b", text, re.I) or words.is_question(text):
+    if minutes is None or not TAKES.search(text) or re.search(r"\blonger\b|\bmore\b", text, re.I) or words.is_question(text):
         return None
     for t in run.cal.settings().get("travel") or []:
         for a, b in ((t["from"], t["to"]), (t["to"], t["from"])):
             at = words.place_in(a, text)
-            if at < 0 or not any(_FROM.match(text, at + n) for n in range(1, len(a) + 1)):
+            if at < 0:
                 continue
-            if words.place_in(b, text, at + 1) > at:
+            first = any(_FROM.match(text, at + n) for n in range(1, len(a) + 1)) and words.place_in(b, text, at + 1) > at
+            if first or (re.search(r"\bfrom\s+(?:the\s+)?$", text[:at], re.I) and words.place_in(b, text) >= 0):
                 return {"do": "travel", "from_place": a, "to_place": b, "minutes": minutes}
     return None
 
@@ -1640,12 +1652,12 @@ def trip_time(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [trip] if trip else commands
 
 
-_FROM_NOW = re.compile(r"앞으로|이후|수정|바꿔|잡아|조정|고쳐|맞춰|업데이트|from now on|\bupdate\b|\bnow\s+(?:takes|\d)|\bis\s+now\b|\bnot\s+\d+|\bfix\b|\bset\b|\bchange\b", re.I)
+_FROM_NOW = re.compile(r"from now on|\badjust\b|\bupdate\b|\bnow\s+(?:takes|\d)|\bis\s+now\b|\bnot\s+\d+|\bfix\b|\bset\b|\bchange\b", re.I)
 
 
 def new_travel_time(run: Run) -> dict[str, Any] | None:
     """The whole message is a new travel time to plan with: no model needed (one put it in the knowledge store only,
-    and said the calendar would follow, 2026-12-23). "50분 걸렸어" alone is what happened once, not a setting."""
+    and said the calendar would follow, 2026-12-23). "it took 50 minutes" alone is what happened once, not a setting."""
     text = run.message
     if len(text) > 100 or not _FROM_NOW.search(text) or words.REMOVE.search(text) or words.direction(text) or words.harness.times_in(text):
         return None
@@ -1653,13 +1665,13 @@ def new_travel_time(run: Run) -> dict[str, Any] | None:
 
 
 def from_now(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """"지금부터 1시간은 CSC301 A3 하고 그다음 30분은 이력서": new items in a row. The model made one of them a move of the
-    running "CSC301 진단" (2026-12-23); then the owner's own words are used."""
+    """"from now 1 hour of CSC301 A3, then 30 minutes on the resume": new items in a row. The model made one of them a move of the
+    running CSC301 item (2026-12-23); then the owner's own words are used."""
     parts = words.segments(run.message)
     if not 1 <= len(parts) <= 3:
         return commands
     if len(commands) == len(parts) and all(c["do"] == "add" for c in commands):
-        # the model's titles, the owner's lengths and order (it sent only an end time for "30분", 2026-12-23)
+        # the model's titles, the owner's lengths and order (it sent only an end time for "30 minutes", 2026-12-23)
         lengths = [words.harness.minutes_in(length) for length, _ in parts]
         return [{**{k: v for k, v in c.items() if k not in ("end", "after")}, "start": "next" if n else "now", "minutes": next(iter(m))}
                 for n, (c, m) in enumerate(zip(commands, lengths))] if all(len(m) == 1 for m in lengths) else commands
@@ -1711,7 +1723,7 @@ def changed_item(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any
 
 
 def several(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Several new items in one message ("월: 10시-12시 공부, 2시 운동 / 화: …"): each is read from its own piece of the
+    """Several new items in one message ("Mon: 10-12 study, 2pm gym / Tue: …"): each is read from its own piece of the
     owner's text, on the days that piece is about. A time of the text that no item took is named in the answer."""
     adds = [c for c in commands if c["do"] == "add"]
     text = words.clocks(run.message)
@@ -1763,7 +1775,7 @@ def several(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         piece = text[span[0]:span[1]]
         if words.REST.search(piece) and not words.clock_spans(piece) and not words.harness.minutes_in(piece):
-            run.notes.append(f"I kept {', '.join(run.label(d) for d in days)} free.")   # "일요일은 쉴거야" is no item
+            run.notes.append(f"I kept {', '.join(run.label(d) for d in days)} free.")   # "Sunday is my day off" is no item
             continue
         for s, e, _ in groups:
             s, e = max(s, span[0]), min(e, span[1])
@@ -1775,9 +1787,6 @@ def several(run: Run, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:
             want = [str(c.get(k)) for k in ("start", "end") if c.get(k)]
             mine = [n for w in want for n in [next((n for n in mine if n not in taken and w in spans[n][2]), None)] if n is not None]
         taken |= set(mine)
-        if words.foreign(str(c.get("title") or ""), run.message):
-            own = words.title_in(piece)      # "영어 듣기" came as "English listening": the owner would not find it again
-            c = {**c, "title": own if re.search(r"[가-힣]", own) and 1 < len(own) <= 40 else c.get("title")}
         for d in days:
             row = {k: v for k, v in c.items() if k not in ("repeat_days", "said", "day")}
             row |= {"_said": f"{d} {' '.join(piece.split())}", "_to": str(d)}
@@ -1826,8 +1835,8 @@ def show(run: Run, commands: list[dict[str, Any]]) -> dict[str, Any]:
     for c in commands:
         if c["do"] == "show":
             days += words.days_in(c.get("day"), run.today) or ([] if c.get("day") else [run.today])
-    if not days or any(re.search(r"주|week", str(c.get("day") or "")) and not words.days_in(c.get("day"), run.today) for c in commands):
-        first = words.monday(run.today) + timedelta(days=7) if re.search(r"다음\s*주|next\s+week", run.message + str(commands), re.I) else run.today
+    if not days or any(re.search(r"week", str(c.get("day") or ""), re.I) and not words.days_in(c.get("day"), run.today) for c in commands):
+        first = words.monday(run.today) + timedelta(days=7) if re.search(r"next\s+week", run.message + str(commands), re.I) else run.today
         days += [first + timedelta(days=n) for n in range(7)]
     text = "\n\n".join(day_text(run, d) for d in sorted(set(days))[:14])
     return {"ok": True, "state": "shown", "calendar": text, "note": "Answer the owner from this, in English."}
@@ -1883,7 +1892,7 @@ def handle(client: Any, args: dict[str, Any], message: str | None, recent: list[
                 answer = "Left as it was. Nothing was changed."
                 store.log({"at": now.isoformat(), "owner": message, "state": "cancelled", "answer": answer})
                 return {"ok": True, "state": "nothing", "answer": answer, "note": DONE_NOTE}
-            run.message = pending["owner"]   # the answer completes the first request: its words count ("매주", "바로 집에")
+            run.message = pending["owner"]   # the answer completes the first request: its words count ("every week", "straight home")
             return finish(run, [hit["run"]] + pending["rest"])
         if says_answer and pending["options"] and (words.harness.times_in(message) or words.harness.minutes_in(message) or words.days_in(message, run.today)):
             # a new request instead of an answer ("choir ends at 8:30 this week") was lost (H27, 2026-12-24)
@@ -1906,7 +1915,7 @@ def handle(client: Any, args: dict[str, Any], message: str | None, recent: list[
         ops = [o for o in store.read()["ops"] if not o.get("undone")]
         if ops and ops[-1].get("moved"):
             commands = [{"do": "keep_both"}]
-    if any(c["do"] == "undo" for c in commands) and not words.UNDO.search(message) and not re.search(r"아니|말고|잘못|틀렸|\bno\b|\bnot\b|wrong|mistake|back", message, re.I):
+    if any(c["do"] == "undo" for c in commands) and not words.UNDO.search(message) and not re.search(r"\bno\b|\bnot\b|wrong|mistake|back", message, re.I):
         commands = [c for c in commands if c["do"] != "undo"] or [{"do": "ask"}]
         if commands[0]["do"] == "ask":
             return asked("Should I undo the last change? Say “undo”.")
@@ -1933,7 +1942,7 @@ def finish(run: Run, commands: list[dict[str, Any]]) -> dict[str, Any]:
 
 # ---- the calendar note under the owner's message (pre_llm_call) -----------------------------------------------
 
-_NEAR_EXAM = re.compile(r"시험|기말|마감|과제|\bdue\b|\bexam|deadline|\btests?\b|\bquiz|\bmidterm|\bfinals?\b|\bassignment", re.I)
+_NEAR_EXAM = re.compile(r"\bdue\b|\bexam|deadline|\btests?\b|\bquiz|\bmidterm|\bfinals?\b|\bassignment", re.I)
 
 
 def context(client: Any, message: str, now: datetime | None = None, store: Store | None = None) -> str:

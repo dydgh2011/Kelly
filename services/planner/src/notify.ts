@@ -20,7 +20,7 @@ export interface PlanMessage {
   calendarConnected: boolean;
   /** proposal: what was planned today, so the owner can say what got done. */
   todayBlocks?: Array<{ start: string; end: string; title: string }>;
-  /** How reminders work now (the real settings), for the "알려드릴게요" line. Needs notifier 2026-11-26b+. */
+  /** How reminders work now (the real settings), for the "I remind you" line. Needs notifier 2026-11-26b+. */
   remind?: RemindInfo;
 }
 

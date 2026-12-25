@@ -37,9 +37,9 @@ class FakeGateway(BaseHTTPRequestHandler):
         self._send(200, {
             "localDay": "2026-11-23",
             "pools": [
-                {"label": "OpenAI 무료 (mini/nano)", "tokens": 1_250_000, "requests": 40, "tokensPerDay": 2_500_000,
+                {"label": "OpenAI free (mini/nano)", "tokens": 1_250_000, "requests": 40, "tokensPerDay": 2_500_000,
                  "requestsPerDay": None, "stopAt": 0.8, "usedShare": 0.5},
-                {"label": "Gemini 3.5 Flash-Lite 무료", "tokens": 0, "requests": 12, "tokensPerDay": None,
+                {"label": "Gemini 3.5 Flash-Lite free", "tokens": 0, "requests": 12, "tokensPerDay": None,
                  "requestsPerDay": 500, "stopAt": 0.96, "usedShare": 0.024},
             ],
             "paid": {"approvedToday": STATE["approved"], "spentTodayUsd": 0.0123, "dailyCapUsd": 0.3},

@@ -28,10 +28,10 @@ describe('english-apply (approved rename list through the normal API)', () => {
   before(async () => {
     const dir = mkdtempSync(join(tmpdir(), 'kb-en-'));
     kb = new Knowledge(openDatabase(join(dir, 'k.db')), { timeZone: 'America/Toronto', blobDir: join(dir, 'blobs'), documentsDir: null, embedder: null, now: () => new Date('2026-11-26T15:00:00Z') });
-    kb.savePage({ title: '고유값과 대각화', type: 'topic', summary: '특성다항식의 근이 고유값', aliases: ['eigenvalues'] }, 'hermes');
-    kb.savePage({ title: '용환이 형', type: 'person', summary: '이력서를 봐 주기로 한 형' }, 'hermes');
-    ids.mistake = kb.addFact({ page: '고유값과 대각화', text: 'Test 1 4(b) 근거가 틀려 0/2.5', kind: 'mistake', observedOn: '2026-10-15' }, 'hermes').id;
-    ids.moved = kb.addFact({ page: '고유값과 대각화', text: '옛 문장' }, 'hermes').id;
+    kb.savePage({ title: 'Valeurs propres', type: 'topic', summary: 'Racines du polynôme caractéristique', aliases: ['eigenvalues'] }, 'hermes');
+    kb.savePage({ title: 'Ami Remi', type: 'person', summary: 'Relit mon CV' }, 'hermes');
+    ids.mistake = kb.addFact({ page: 'Valeurs propres', text: 'Test 1 4(b) : justification fausse, 0/2.5', kind: 'mistake', observedOn: '2026-10-15' }, 'hermes').id;
+    ids.moved = kb.addFact({ page: 'Valeurs propres', text: 'Vieille phrase' }, 'hermes').id;
     const server = createApi(kb, [{ name: 'operator', key }], { info() {}, warn() {} });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -47,12 +47,12 @@ describe('english-apply (approved rename list through the normal API)', () => {
     reason: 'Stored text in English (2026-11-26)',
     approveAll: false,
     pages: [
-      { slug: '고유값과-대각화', before: { title: '고유값과 대각화', summary: '특성다항식의 근이 고유값' }, after: { title: 'Eigenvalues and Diagonalization', summary: 'Eigenvalues are the roots of the characteristic polynomial' }, addAliases: ['고유값과 대각화'], approved: true },
-      { slug: '용환이-형', before: { title: '용환이 형', summary: '이력서를 봐 주기로 한 형' }, after: { summary: 'An older friend who agreed to review the résumé' }, addAliases: ['Yonghwan'], approved: null },
+      { slug: 'valeurs-propres', before: { title: 'Valeurs propres', summary: 'Racines du polynôme caractéristique' }, after: { title: 'Eigenvalues and Diagonalization', summary: 'Eigenvalues are the roots of the characteristic polynomial' }, addAliases: ['Valeurs propres'], approved: true },
+      { slug: 'ami-remi', before: { title: 'Ami Remi', summary: 'Relit mon CV' }, after: { summary: 'A friend who reviews my CV' }, addAliases: ['Remi'], approved: null },
     ],
     facts: [
-      { id: ids.mistake, before: 'Test 1 4(b) 근거가 틀려 0/2.5', after: 'Test 1 4(b): wrong justification, 0/2.5', approved: true },
-      { id: ids.moved, before: '다른 문장', after: 'Old sentence', approved: true },   // changed since the proposal
+      { id: ids.mistake, before: 'Test 1 4(b) : justification fausse, 0/2.5', after: 'Test 1 4(b): wrong justification, 0/2.5', approved: true },
+      { id: ids.moved, before: 'Autre phrase', after: 'Old sentence', approved: true },   // changed since the proposal
     ],
     activities: [],
   });
@@ -75,14 +75,14 @@ describe('english-apply (approved rename list through the normal API)', () => {
     const results = await script.applySteps(steps.filter((s) => !s.skip), call);
     assert.ok(results.every((r) => r.ok && r.status === 200));
 
-    const page = kb.getPage('고유값과-대각화');
-    assert.equal(page.page.slug, '고유값과-대각화');                    // slug kept
+    const page = kb.getPage('valeurs-propres');
+    assert.equal(page.page.slug, 'valeurs-propres');                    // slug kept
     assert.equal(page.page.title, 'Eigenvalues and Diagonalization');
-    assert.deepEqual(page.page.aliases, ['eigenvalues', '고유값과 대각화']);  // old title is an alias
-    assert.equal(kb.findPage('고유값과 대각화')?.slug, '고유값과-대각화');
+    assert.deepEqual(page.page.aliases, ['eigenvalues', 'Valeurs propres']);  // old title is an alias
+    assert.equal(kb.findPage('Valeurs propres')?.slug, 'valeurs-propres');
     const fact = page.facts.find((f) => f.text.startsWith('Test 1'))!;
     assert.deepEqual([fact.text, fact.kind, fact.observedOn], ['Test 1 4(b): wrong justification, 0/2.5', 'mistake', '2026-10-15']);
-    assert.equal(kb.factDetail(ids.mistake).status, 'superseded');      // the Korean fact stays in history
+    assert.equal(kb.factDetail(ids.mistake).status, 'superseded');      // the old fact stays in history
     const logged = kb.changes(200).slice(0, kb.changes(200).length - before);
     assert.deepEqual(logged.map((c) => [c.actor, c.action]).sort(), [['operator', 'supersede'], ['operator', 'update']]);
     assert.ok(logged.every((c) => /2026-11-26/.test(JSON.stringify(c.detail))));
@@ -93,7 +93,7 @@ describe('english-apply (approved rename list through the normal API)', () => {
 
   it('refuses a new title that already names another page', async () => {
     kb.savePage({ title: 'Linear Algebra', type: 'course' }, 'hermes');
-    const steps = await script.plan({ approveAll: true, pages: [{ slug: '용환이-형', before: { title: '용환이 형' }, after: { title: 'Linear Algebra' } }] }, script.reader(call));
+    const steps = await script.plan({ approveAll: true, pages: [{ slug: 'ami-remi', before: { title: 'Ami Remi' }, after: { title: 'Linear Algebra' } }] }, script.reader(call));
     assert.match(steps[0].skip ?? '', /already names linear-algebra/);
   });
 });

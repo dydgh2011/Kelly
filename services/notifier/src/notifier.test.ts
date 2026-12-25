@@ -86,10 +86,10 @@ describe('notifier', () => {
   });
 
   it('delivers an exact-time alarm once per key (planner remind_at, 2026-11-26)', async () => {
-    const alarm = { text: '가방에 손잡이 달라고', date: '2026-11-26', time: '20:30', at: '2026-11-27T01:30:00.000Z' };
+    const alarm = { text: 'Put the handle on the bag', date: '2026-11-26', time: '20:30', at: '2026-11-27T01:30:00.000Z' };
     const key = 'alarm:6f1c2a4e-1111-4222-8333-444455556666';
     assert.equal((await notify({ type: 'alarm', key, alarm })).status, 201);
-    assert.equal(posts[0].body.content, `<@${USER}> **⏰ Now, 20:30** 가방에 손잡이 달라고`);
+    assert.equal(posts[0].body.content, `<@${USER}> **⏰ Now, 20:30** Put the handle on the bag`);
     assert.equal((await notify({ type: 'alarm', key, alarm })).body.duplicate, true, 'a resend after a crash is not a second message');
     assert.equal((await notify({ type: 'alarm', key: 'alarm:other-1234', alarm: { ...alarm, when: 'x' } })).status, 400);
     assert.equal(posts.length, 1);

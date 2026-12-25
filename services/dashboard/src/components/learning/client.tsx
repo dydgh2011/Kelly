@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useId, useRef, useState } from 'react';
-import { useT } from '@/i18n/client';
+import { en } from '@/i18n';
 import type { RubricCriterion } from '@/lib/learning-types';
 import { formatBytes, uploadProblem } from '@/lib/learning-view';
 import s from './learning.module.css';
@@ -19,7 +19,7 @@ export interface TabItem {
 /** Learning sub-navigation highlights the current subsection, including nested routes. */
 export function LearningTabs({ items }: { items: TabItem[] }) {
   const path = usePathname();
-  const tr = useT();
+  const tr = en;
   const on = (t: TabItem) => (t.href === '/learning' ? path === '/learning' : [t.href, ...(t.also ?? [])].some((p) => path === p || path.startsWith(`${p}/`)));
   return (
     <nav className={s.tabs} aria-label={tr.learn.tabs.aria}>
@@ -38,7 +38,7 @@ export function RubricCriteriaFields({ criteria = [] }: { criteria?: RubricCrite
     criteria.length ? criteria.map((criterion, id) => ({ id, criterion })) : [{ id: 0 }],
   );
   const nextId = useRef(rows.length);
-  const c = useT().learn.criteria;
+  const c = en.learn.criteria;
 
   return (
     <div className={s.criteria}>
@@ -85,7 +85,7 @@ export function FilePicker({ accept, limits, required = false }: {
   required?: boolean;
 }) {
   const inputId = useId();
-  const t = useT();
+  const t = en;
   const [files, setFiles] = useState<Array<{ name: string; size: number }>>([]);
   const [problem, setProblem] = useState<string | null>(null);
   return (

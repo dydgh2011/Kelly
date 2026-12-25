@@ -118,7 +118,7 @@ function trim(n: number, digits: number): string {
   return n.toFixed(digits).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
 }
 
-/** Whole number with grouping, in the selected language's locale (ko-KR / en-US). */
+/** Whole number with grouping, in the dashboard's locale. */
 export const full = (n: number, locale = 'en-US') => Math.round(n).toLocaleString(locale);
 
 export function usd(n: number, digits = 4): string {
@@ -148,7 +148,7 @@ export function bucketTick(label: string, bucket: 'hour' | 'day', multiDay = fal
 // ---------- groups and token kinds
 
 /** Key of the folded tail group (an internal key; its label comes from the dictionary). */
-export const OTHER = '기타';
+export const OTHER = '(other)';
 const MAX_GROUPS = 6;
 
 const CLIENT_NAMES: Record<string, string> = {
@@ -171,7 +171,7 @@ const tokensOf = (t: SeriesTotals) => t.promptTokens + t.completionTokens;
 
 /**
  * Total tokens per bucket for each group, biggest first (the gateway already sorts), with the
- * tail beyond six folded into "기타" so colors never cycle. Colors are assigned by the caller
+ * tail beyond six folded into "Other" so colors never cycle. Colors are assigned by the caller
  * from the group's rank in this fixed order.
  */
 export function groupStacks(data: UsageSeries, t: Dict): Stack[] {
@@ -252,7 +252,7 @@ const FIXED_SLOTS: Record<Grouping, Record<string, number>> = {
 };
 
 /**
- * Colour slot (1–6, 0 = "기타" gray) per stack, and the stacks re-ordered by slot so only
+ * Colour slot (1–6, 0 = "Other" gray) per stack, and the stacks re-ordered by slot so only
  * neighbouring slots ever touch in a stack (the order the palette was validated in).
  */
 export function colorStacks(by: Grouping, stacks: Stack[]): Array<Stack & { slot: number }> {

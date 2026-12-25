@@ -2,7 +2,8 @@ import { backendMessage } from '@/components/ui';
 import { learning, LearningError } from '@/lib/learning';
 import { DEFAULT_UPLOAD_LIMITS, LEARNING_UUID, safeLearningReturn, uploadProblem } from '@/lib/learning-view';
 import type { Dict } from '@/i18n';
-import { authorizePost, back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { authorizePost, back } from '@/lib/routes';
 import { audit } from '@/lib/server';
 
 /** Owner-facing text for the learning service's error codes: t.learnFlash.codes (dictionaries). */
@@ -72,7 +73,7 @@ async function filesFrom(f: FormData, t: Dict): Promise<Array<{ name: string; co
  */
 export async function POST(req: Request, { params }: { params: Promise<{ action: string[] }> }) {
   const parts = (await params).action;
-  const t = await routeT();
+  const t = en;
   const x = t.learnFlash;
   const st = (status: string) => t.learn.status[status] ?? status;
   let form: FormData;

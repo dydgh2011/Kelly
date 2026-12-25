@@ -7,7 +7,6 @@
 </p>
 
 <p align="center">
-  <a href="README.ko.md">한국어</a> ·
   <a href="#a-day-with-kelly">Walkthrough</a> ·
   <a href="#try-the-planner">Quick start</a> ·
   <a href="#inside-the-stack">Architecture</a>
@@ -74,4 +73,4 @@ Open the [local dashboard](http://127.0.0.1:8710) on the host using the default 
 
 **Data boundaries.** The stack runs on your machine. Discord, Google Calendar and configured model providers receive data for their respective operations. Keep `secrets/`, `data/` and `workspaces/` private.
 
-Most service guides are in Korean. No open-source license has been declared for this repository.
+No open-source license has been declared for this repository.

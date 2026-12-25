@@ -13,7 +13,7 @@ OVERDUE = {"todoId": "f1a6c249-f4ca-4efc-829e-06b541209c79", "title": "Art Techn
 
 
 def day(date: str, overdue: list) -> dict:
-    return {"date": date, "weekday": "금", "status": "draft", "pendingChanges": False, "blocks": [], "events": [],
+    return {"date": date, "weekday": "Fri", "status": "draft", "pendingChanges": False, "blocks": [], "events": [],
             "unscheduled": [], "overdue": overdue, "warnings": [], "calendarConnected": True}
 
 
@@ -34,10 +34,10 @@ class PlannerDisplayTest(unittest.TestCase):
         self.assertNotIn("overdue", "\n".join(planner_client._day_lines(d)))
 
     def test_todo_line_shows_dropped_blocks(self):
-        todo = {"id": "22222222-2222-4222-8222-222222222222", "title": "리포트", "estimateMinutes": 600, "doneMinutes": 600,
+        todo = {"id": "22222222-2222-4222-8222-222222222222", "title": "Report", "estimateMinutes": 600, "doneMinutes": 600,
                 "deadline": "2026-11-30", "priority": 2, "status": "done",
-                "droppedBlocks": [{"date": "2026-11-28", "start": "07:00", "end": "08:30", "title": "리포트", "inCalendar": True},
-                                  {"date": "2026-11-29", "start": "07:00", "end": "08:30", "title": "리포트", "inCalendar": False}]}
+                "droppedBlocks": [{"date": "2026-11-28", "start": "07:00", "end": "08:30", "title": "Report", "inCalendar": True},
+                                  {"date": "2026-11-29", "start": "07:00", "end": "08:30", "title": "Report", "inCalendar": False}]}
         line = planner_client._todo_line(todo)
         self.assertIn("blocks dropped from drafts: 2026-11-28 07:00-08:30 (in the calendar: confirming that day removes it), 2026-11-29 07:00-08:30", line)
         del todo["droppedBlocks"]

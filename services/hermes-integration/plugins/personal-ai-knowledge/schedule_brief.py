@@ -1,10 +1,10 @@
 """Schedule and comparison brief: code gathers every candidate, so the model never picks from one.
 
-1. Upcoming: when the owner asks about dates, order or time left (시험, 마감, 언제, 제일 먼저, 얼마나
-   남았어 ...), code lists every dated item it can find - future dates in course facts, open planner
+1. Upcoming: when the owner asks about dates, order or time left (exam, deadline, when, first, how
+   long left ...), code lists every dated item it can find - future dates in course facts, open planner
    todos with a deadline, exam/deadline events in the planner's next two weeks - sorted, with the time
    left computed from now in Toronto time.
-2. All courses: when the owner compares courses (어느 과목, 과목별, 모든 과목 ...) without naming one,
+2. All courses: when the owner compares courses (which course, all my courses ...) without naming one,
    every course page's summary is attached.
 3. check(): for "first / next" questions, the answer must contain the date of the first matching item;
    if it does not, that item is appended under a fixed heading (store/planner text, not a model's).
@@ -73,28 +73,28 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 HEADING = "📌 From the schedule (added by code: the nearest item, missing from the answer)"
 
 ASK_SCHEDULE = re.compile(
-    r"언제|며칠|몇\s*일|얼마나\s*남|남았|남은|제일\s*(처음|먼저|빨리|가까|늦)|가장\s*(먼저|빠|가까|처음|늦)|"
-    r"첫\s*(번째\s*)?(시험|기말|마감|과제)|다음\s*(시험|기말|마감|일정|과제|퀴즈)|순서|일정|마감|데드라인|"
-    r"시험|기말|중간고사|퀴즈|과제|이번\s*주|다음\s*주|D-?day|deadline|due|exam|final|midterm|quiz", re.I)
-ASK_TODO = re.compile(r"할\s*일|해야\s*(할|하는|될)|투두|todo|to-do", re.I)
-ASK_FIRST = re.compile(r"제일\s*(처음|먼저|빨리|가까)|가장\s*(먼저|빠|가까|처음)|첫\s*(번째\s*)?|다음\s*(시험|기말|마감|일정|과제|퀴즈)|"
-                       r"earliest|next", re.I)
-ASK_COMPARE = re.compile(r"어느\s*과목|어떤\s*과목|모든\s*과목|전\s*과목|과목별|과목\s*중|과목들|각\s*과목|네\s*과목|"
-                         r"다섯\s*과목|과목마다", re.I)
+    r"\bwhen\b|how\s+(?:many\s+days|long|much\s+time)|\bdays\s+(?:left|until)\b|soonest|earliest|upcoming|coming\s+up|what(?:['’]s|\s+is)\s+(?:next|first)\b|"
+    r"\bschedule\b|(?:this|next)\s+week\b|D-?day|deadline|due|exam|final|midterm|quiz|\btests?\b|assignment", re.I)
+ASK_TODO = re.compile(r"todo|to-do|(?:have|need)\s+to\s+do\b", re.I)
+ASK_FIRST = re.compile(r"earliest|soonest|nearest|closest|\bfirst\b|next", re.I)
+_COURSES = r"(?:course|class|subject)(?:s|es)?\b"
+ASK_COMPARE = re.compile(r"\b(?:which|what|every|each|per|by|between|across|compare)\s+(?:of\s+)?(?:(?:all|the|my)\s+)*" + _COURSES +
+                         r"|\ball\s+(?:of\s+)?(?:(?:the|my)\s+)*(?:\w+\s+)?" + _COURSES, re.I)
 # Which items a "first/next X" question is about.
 KINDS = [
-    (re.compile(r"기말|final", re.I), re.compile(r"기말|final", re.I)),
-    (re.compile(r"중간|midterm", re.I), re.compile(r"중간|midterm|Test\s*\d|Term Test", re.I)),
-    (re.compile(r"퀴즈|quiz", re.I), re.compile(r"퀴즈|quiz", re.I)),
-    (re.compile(r"시험|exam|test", re.I), re.compile(r"기말|중간|시험|exam|test|quiz|퀴즈|final|midterm", re.I)),
-    (re.compile(r"마감|과제|deadline|due", re.I), re.compile(r"마감|과제|due|assignment|\bA\d\b|deadline", re.I)),
+    (re.compile(r"final", re.I), re.compile(r"final", re.I)),
+    (re.compile(r"midterm", re.I), re.compile(r"midterm|Test\s*\d|Term Test", re.I)),
+    (re.compile(r"quiz", re.I), re.compile(r"quiz", re.I)),
+    (re.compile(r"exam|test", re.I), re.compile(r"exam|test|quiz|final|midterm", re.I)),
+    (re.compile(r"deadline|due|assignment", re.I), re.compile(r"due|assignment|\bA\d\b|deadline", re.I)),
 ]
-FACT_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:\([^)]{1,3}\))?(?:\s*(\d{1,2}):(\d{2})(?:\s*[–-]\s*(\d{1,2}):(\d{2}))?)?")
+FACT_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:\s*\([^)]{1,12}\))?(?:,?\s*(?:at\s+|from\s+)?(\d{1,2}):(\d{2})(?:\s*(?:[–-]|to)\s*(\d{1,2}):(\d{2}))?)?")
 COURSE_CODE = re.compile(r"\b([A-Z]{3}\d{3})")
-LABEL = re.compile(r"^(Todo due|Calendar)\s*·\s*((?:마감|Due)[^:]*:\s*)?")   # the same deadline as a todo and as a calendar event
+NAMED_COURSE = re.compile(r"\b(?:[A-Z]{3}\s?|[a-z]{3})\d{3}")     # CSC302, CSC 302, csc302; not "for 120 minutes"
+LABEL = re.compile(r"^(Todo due|Calendar)\s*·\s*(Due[^:]*:\s*)?")   # the same deadline as a todo and as a calendar event
 # Typed facts of these kinds are results, study material or routines, never upcoming items (even with a date in them).
 NOT_UPCOMING = {"score", "mistake", "resource", "habit", "preference"}
-EVENT_WORTH = re.compile(r"exam|test|quiz|final|midterm|시험|퀴즈|기말|중간|마감|due|deadline", re.I)
+EVENT_WORTH = re.compile(r"exam|test|quiz|final|midterm|due|deadline", re.I)
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, Any]] = {}
@@ -184,7 +184,7 @@ def _planner_items() -> list[dict[str, Any]]:
             for day in data.get("days", []) if isinstance(data, dict) else []:
                 for e in day.get("events", []):
                     title = str(e.get("title") or "")
-                    if e.get("examMarker") or title.startswith(("Exam (this day)", "시험(이날)")):
+                    if e.get("examMarker") or title.startswith("Exam (this day)"):
                         continue  # the exam itself is listed; its all-day marker would be a duplicate
                     if not (e.get("deadline") or e.get("category") == "deadline" or EVENT_WORTH.search(title)):
                         continue
@@ -306,7 +306,7 @@ def brief(client, query: str, session_id: str = "") -> str:
             if pick:
                 with _lock:
                     _pending[session_id or ""] = {"at": time.time(), "first": pick[0], "now": at}
-    if ASK_COMPARE.search(query) and not COURSE_CODE.search(query.upper().replace(" ", "")):
+    if ASK_COMPARE.search(query) and not NAMED_COURSE.search(query):
         try:
             courses = _courses(client)
         except kc.KnowledgeError:
@@ -323,8 +323,7 @@ def brief(client, query: str, session_id: str = "") -> str:
 def _date_forms(d: date) -> list[str]:
     # English answers write the month as a word: "December 5", "Dec 5", "5 Dec"
     words = [f"{d:%B} {d.day}", f"{d:%b} {d.day}", f"{d.day} {d:%B}", f"{d.day} {d:%b}"]
-    return [*words, d.isoformat(), f"{d.month:02d}-{d.day:02d}", f"{d.month}/{d.day}", f"{d.month:02d}/{d.day:02d}",
-            f"{d.month}월{d.day}일", f"{d.month}월 {d.day}일"]
+    return [*words, d.isoformat(), f"{d.month:02d}-{d.day:02d}", f"{d.month}/{d.day}", f"{d.month:02d}/{d.day:02d}"]
 
 
 def check(response_text: str, session_id: str = "") -> str | None:

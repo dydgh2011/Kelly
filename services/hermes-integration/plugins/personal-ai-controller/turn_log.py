@@ -180,16 +180,13 @@ def tool_event(sid: str, turn: str, tool_name: str, args: Any, outcome: dict[str
     return {k: v for k, v in event.items() if v not in ("", None)}
 
 
-# Claims the footer's own check does not know (2026-11-26 "구인공고는 뺐고" after a failed block_remove).
-_MORE_CLAIMS = re.compile(r"(?<!안 )(?<!못 )(?<!안)(?<!못)(?:뺐|빼\s?(?:뒀|놨|놓았)|취소했|정리했|맞췄|맞춰\s?(?:뒀|놨))(?!던)")
-_CODE_NOTE = re.compile(r"(?m)^(?:🧾|⚠️ 이번 답에서|📌)")
+_CODE_NOTE = re.compile(rf"(?m)^(?:🧾|{re.escape(change_summary.NOTHING[:20])}|📌)")
 
 
 def end_event(sid: str, turn: str, answer: Any) -> dict[str, Any]:
     text = answer if isinstance(answer, str) else ""
     own_words = _CODE_NOTE.split(text, maxsplit=1)[0]   # the notes under the answer are written by code
-    claims = change_summary.claims_change(own_words) or bool(_MORE_CLAIMS.search(own_words))
-    return {"e": "end", "sid": sid, "turn": turn, "answer": clean(text), "claims": claims}
+    return {"e": "end", "sid": sid, "turn": turn, "answer": clean(text), "claims": change_summary.claims_change(own_words)}
 
 
 def line(event: dict[str, Any], at: datetime) -> str:

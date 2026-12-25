@@ -17,9 +17,9 @@ always need the owner's OK; and the confirmation gate is order-insensitive, surv
 owner actually wrote something in the confirming turn.
 
 Since the 2026-11-26 08:26 incident (harness.py): a confirmed call with replace=true passes only when the owner's
-answer says replace (2 / 대체; 1 / 중복 / 둘 다 and 3 / 다른 시간 block it, and a dropped replace is blocked too); a planner
+answer says replace ("2", "replace it"; "1", "keep both" and "3", "another time" block it, and a dropped replace is blocked too); a planner
 start/time must be one the owner wrote or code returned (resolve_time when the owner used relative words such as
-"도착"); "알림 보내줘" must be remind_at, not a few-minute event. post_tool_call records the times code returned and what
+"when I get home"); "remind me" must be remind_at, not a few-minute event. post_tool_call records the times code returned and what
 a change removed on the side (for the footer).
 
 Since 2026-11-26, consent comes from the owner's words (harness.is_instruction): a planner change passes in the SAME
@@ -27,7 +27,7 @@ turn when the owner's message of this turn tells Kelly to change the schedule an
 Destructive effects (removing, a whole series, confirming days, applying a proposal, a deadline, dropping a todo,
 settings that silence reminders) need matching words in that message, else the old path stays (show, end the turn,
 the owner answers, the same call with confirmed_by_user=true). A confirmed call that was blocked because nothing was
-shown becomes the preview itself, so the owner's next "응 / 바꿔줘" passes (no loop). Lengths and delays in minutes
+shown becomes the preview itself, so the owner's next "yes" passes (no loop). Lengths and delays in minutes
 must be numbers the owner said (harness.check_minutes); a time may also be a code/owner time plus those minutes.
 """
 
@@ -45,10 +45,11 @@ from pathlib import Path
 from typing import Any
 
 try:  # loaded as a package by Hermes
-    from . import harness, turn_log, turn_state
+    from . import harness, schedule_words, turn_log, turn_state
 except ImportError:  # loaded as a plain module (tests)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import harness  # type: ignore[no-redef]
+    import schedule_words  # type: ignore[no-redef]
     import turn_log  # type: ignore[no-redef]
     import turn_state  # type: ignore[no-redef]
 
@@ -124,10 +125,9 @@ def check(tool_name: str, args: Any) -> str | None:
 
 
 class ConfirmationGate:
-    """confirmed_by_user=true is accepted only after the owner could answer (2026-11-25).
+    """confirmed_by_user=true is accepted only after the owner could answer.
 
-    Kelly once set confirmed_by_user=true on her own reading of "넣어줘" and called an action the owner never
-    saw. Now a call with confirmed_by_user=true passes only when the same call (same tool and arguments, without
+    A model can set confirmed_by_user=true on its own reading of "add it" and call an action the owner never saw. So a call with confirmed_by_user=true passes only when the same call (same tool and arguments, without
     confirmed_by_user / replace) was made earlier in this session *in an earlier turn* - the call that returned the
     change to show - and the owner's message started a new turn since. A turn is one owner message. Each preview
     can be used once, for at most `ttl` seconds. The model still has to show the change; this makes sure it
@@ -266,8 +266,8 @@ class ConfirmationGate:
             if seen is not None and (seen[0] != turn_id or now - seen[1] >= self.ttl):
                 seen = None   # an old preview: this call is shown anew
             if seen is None:
-                # 2026-11-26 (Discord 18:59-19:00): a blocked confirmed call never counted as shown, so the owner's
-                # "어 바꿔줘" was blocked again. Now this call is what the owner is shown in this turn.
+                # This call is what the owner is shown in this turn: without that, the owner's "yes, change it" would
+                # be blocked again.
                 self.previews[key] = (turn_id, now)
                 self._save()
         if seen:
@@ -282,7 +282,7 @@ class ConfirmationGate:
                 "first (the owner's message in this turn does not tell you to make it, or it removes / replaces / "
                 "confirms something without saying so). Tell the owner exactly this change (what changes, before -> "
                 "after), ask, and end your turn. Code kept this call as the change shown now: when the owner answers "
-                "(응 / 그래 / 바꿔줘), call again with these same arguments and confirmed_by_user=true. Do not say it is done.")
+                "(yes / go ahead / change it), call again with these same arguments and confirmed_by_user=true. Do not say it is done.")
 
 
 def _state_path() -> Path | None:
@@ -301,7 +301,7 @@ TURNS = turn_state.LEDGER
 TIMES = harness.SessionTimes()
 
 PLANNER = "personal_ai_planner"
-# How many of the session's newest owner messages count for times, anchors and "알림" (the incident spanned the
+# How many of the session's newest owner messages count for times, anchors and reminders (one request can span the
 # request turn and the overlap answer turn).
 OWNER_TURNS_FOR_TIMES = 6
 OWNER_TURNS_FOR_ANCHORS = 3
@@ -326,8 +326,7 @@ def _owner_checks(tool_name: str, args: Any, session_id: str, turn_id: str, owne
     """Checks of a change against what the owner wrote (harness.py, 2026-11-26 incident). Block message or None."""
     action = turn_state.action_of(args)
     # A. replace=true only when the owner's answer says replace (1 keep both / 2 replace / 3 another time).
-    # Since 2026-11-26 only for replace=true or an answer to an overlap question: a direct "10시로 바꿔줘" is not a
-    # replace answer (바꿔 is a replace word only after the 1/2/3 question).
+    # Only for replace=true or an answer to an overlap question: a direct "swap lunch and the gym" is no replace answer.
     answering_overlap = isinstance(args, dict) and TURNS.preview_kind_recent(session_id, GATE.key(tool_name, args)) == "overlap"
     if confirmed and harness.takes_replace(tool_name, args) and (
             (isinstance(args, dict) and args.get("replace") is True) or answering_overlap):
@@ -341,9 +340,10 @@ def _owner_checks(tool_name: str, args: Any, session_id: str, turn_id: str, owne
             return message
     if tool_name != PLANNER:
         return None
-    recent = TURNS.recent_owner_messages(session_id, OWNER_TURNS_FOR_TIMES)
+    # "half past three", "an hour and a half": as digits
+    recent = [schedule_words.read(m) for m in TURNS.recent_owner_messages(session_id, OWNER_TURNS_FOR_TIMES)]
     anchor_recent = recent[:OWNER_TURNS_FOR_ANCHORS]
-    # "알림 보내줘" is remind_at, not a few-minute calendar event.
+    # "remind me" is remind_at, not a few-minute calendar event.
     message = harness.check_notify_event(tool_name, args, anchor_recent)
     if message:
         TURNS.record_blocked(session_id, turn_id, tool_name, args, "notify_not_event")
@@ -356,7 +356,7 @@ def _owner_checks(tool_name: str, args: Any, session_id: str, turn_id: str, owne
     if message:
         TURNS.record_blocked(session_id, turn_id, tool_name, args, "minutes_source")
         return message
-    # B. A literal time must be the owner's or code's; relative words ("도착", "끝나고") need resolve_time.
+    # B. A literal time must be the owner's or code's; relative words ("when I get home", "after class") need resolve_time.
     message, decision = harness.check_times(
         tool_name, args, recent, {k: TIMES.get(session_id, [k]) for k in harness.SessionTimes.KINDS}, anchor_recent)
     if decision != "no-literal-time":
@@ -371,7 +371,7 @@ def _owner_checks(tool_name: str, args: Any, session_id: str, turn_id: str, owne
 CONSENT_MESSAGE = (
     "BLOCKED (nothing was changed): the owner's message in this turn does not tell you to change the schedule (code "
     "reads it), so {action} waits for the owner. Call it with preview=true to get the exact list, tell the owner what "
-    "would change, ask, and end your turn. When the owner answers (응 / 그래 / 바꿔줘), call again with the same "
+    "would change, ask, and end your turn. When the owner answers (yes / go ahead / change it), call again with the same "
     "arguments and confirmed_by_user=true. Do not say it is done.")
 FIRST_CHECK_MESSAGE = (
     "BLOCKED (nothing was changed): call {action} first WITHOUT confirmed_by_user - code checks what is already planned "

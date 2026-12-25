@@ -6,7 +6,7 @@ import { learning } from '@/lib/learning';
 import { DOMAIN_STATUSES, GOAL_STATUSES, type Domain, type Goal, type Milestone, type Roadmap } from '@/lib/learning-types';
 import { deadlineState, LEVELS, levelLabel, statusView, todayIso } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,8 @@ const RETURN = '/learning/domains';
 
 /** Domains (nested), goals with the owner's fixed deadline, and roadmaps with weighted milestone progress. */
 export default async function DomainsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.learnDomains;
   const f = t.lf;
   const statusLabel = (x: string) => statusView(x, t).label;

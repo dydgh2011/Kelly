@@ -6,12 +6,13 @@ import { learning } from '@/lib/learning';
 import { GAP_STATUSES } from '@/lib/learning-types';
 import { ageText, statusView, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SkillsPage({ searchParams }: { searchParams: LearningSearchParams }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.learnSkills;
   const status = GAP_STATUSES.find((state) => state === sp.status);
   const here = status ? `/learning/skills?status=${status}` : '/learning/skills';

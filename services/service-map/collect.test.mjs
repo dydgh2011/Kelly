@@ -10,11 +10,11 @@ import { check as checkNetworks } from './verify-networks.mjs';
 const SECRET = 'sk-test-0000-DO-NOT-LEAK';
 
 const catalog = {
-  LAYERS: [{ id: 'entry', label: '입구' }, { id: 'core', label: '핵심' }],
+  LAYERS: [{ id: 'entry', label: 'Entry' }, { id: 'core', label: 'Core' }],
   SERVICES: {
-    web: { title: 'Web', layer: 'entry', description: '화면', external: [{ name: 'Discord', purpose: '봇' }] },
-    api: { title: 'API', layer: 'core', description: '백엔드' },
-    ghost: { title: 'Ghost', layer: 'core', description: '없는 서비스' },
+    web: { title: 'Web', layer: 'entry', description: 'screen', external: [{ name: 'Discord', purpose: 'bot' }] },
+    api: { title: 'API', layer: 'core', description: 'backend' },
+    ghost: { title: 'Ghost', layer: 'core', description: 'missing service' },
   },
 };
 
@@ -111,7 +111,7 @@ test('hardening, internet access, ports and volumes', () => {
   assert.deepEqual(web.hardening, { readOnly: true, capDropAll: true, noNewPrivileges: true, memLimitMb: 384, cpus: null, pidsLimit: null, healthcheck: true });
   assert.deepEqual(web.volumes, [{ type: 'bind', source: './data/web', target: '/data', readOnly: true }]);
   assert.deepEqual(web.secrets, ['web_token']);
-  assert.deepEqual(web.external, [{ name: 'Discord', purpose: '봇' }]);
+  assert.deepEqual(web.external, [{ name: 'Discord', purpose: 'bot' }]);
   assert.equal(map.services.find((s) => s.id === 'spare').internet, false);
   assert.deepEqual(codes(map, 'port-exposed').map((f) => f.services[0]), ['worker']);
   assert.equal(map.findings[0].level, 'danger', 'most severe first');
@@ -352,7 +352,7 @@ const r = (op, status, client = null) => ({ client, op, status });
 const callData = (over = {}) => ({
   hours: 24,
   since: '2026-11-23T02:00:00.000Z',
-  sources: [{ id: 'hermes-broker', ok: true }, { id: 'notifier', ok: true }, { id: 'llm-gateway', ok: true }, { id: 'planner', ok: false, error: '실행 중인 컨테이너 없음' }],
+  sources: [{ id: 'hermes-broker', ok: true }, { id: 'notifier', ok: true }, { id: 'llm-gateway', ok: true }, { id: 'planner', ok: false, error: 'no running container' }],
   broker: { routes, rows: [r('tasks.create', 202), r('tasks.create', 429), r('planner.day', 200), r('auth', 401), r(null, 404)] },
   callees: { notifier: [r(null, 200, 'planner'), r(null, 200, 'planner'), r(null, 400, 'hermes-broker'), r(null, 401, null)], planner: null },
   gateway: [{ client: 'hermes', alias: 'kelly', outcome: 'ok', n: 7 }, { client: 'hermes', alias: 'kelly', outcome: 'error', n: 2 }, { client: 'operator', alias: 'batch', outcome: 'ok', n: 5 }],
@@ -365,15 +365,15 @@ test('calls are counted per link and per operation', () => {
   const entry = calls('hermes', 'hermes-broker');
   assert.equal(entry.total, 5);
   assert.equal(entry.failed, 3);
-  assert.deepEqual(entry.ops.map((o) => `${o.name}:${o.total}/${o.failed}`), ['tasks.create:2/1', '(경로 없음):1/1', 'auth:1/1', 'planner.day:1/0']);
-  assert.deepEqual(calls('hermes-broker', 'controller'), { total: 2, failed: 1, ops: [{ name: 'tasks.create', total: 2, failed: 1 }], source: 'hermes-broker 로그 (Kelly 요청 전달분)' });
+  assert.deepEqual(entry.ops.map((o) => `${o.name}:${o.total}/${o.failed}`), ['tasks.create:2/1', '(no route):1/1', 'auth:1/1', 'planner.day:1/0']);
+  assert.deepEqual(calls('hermes-broker', 'controller'), { total: 2, failed: 1, ops: [{ name: 'tasks.create', total: 2, failed: 1 }], source: 'hermes-broker log (requests forwarded for Kelly)' });
   assert.equal(calls('hermes-broker', 'planner').total, 1);
   // Background calls of the broker are not in its request log: the notifier's log counts them.
-  assert.deepEqual(calls('hermes-broker', 'notifier'), { total: 1, failed: 1, ops: [{ name: 'notify', total: 1, failed: 1 }], source: 'notifier 로그' });
+  assert.deepEqual(calls('hermes-broker', 'notifier'), { total: 1, failed: 1, ops: [{ name: 'notify', total: 1, failed: 1 }], source: 'notifier log' });
   assert.equal(calls('planner', 'notifier').total, 2);
   assert.deepEqual(calls('hermes', 'llm-gateway').ops, [{ name: 'chat.kelly', total: 9, failed: 2 }]);
   assert.equal(calls('dashboard', 'llm-gateway'), undefined, 'the calls table has no /usage reads: not measured, not zero');
-  assert.deepEqual(map.callWindow.sources.find((s) => s.id === 'planner'), { id: 'planner', ok: false, error: '실행 중인 컨테이너 없음' });
+  assert.deepEqual(map.callWindow.sources.find((s) => s.id === 'planner'), { id: 'planner', ok: false, error: 'no running container' });
   assert.deepEqual(codes(map, 'calls-unavailable').map((f) => f.services[0]), ['planner']);
   assert.equal(codes(map, 'call-outside-rules').length, 0);
 });

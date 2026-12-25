@@ -4,7 +4,7 @@
 // (publishes the API on 127.0.0.1:8793 with the operator key; remove that file to close it again).
 //
 //   node services/knowledge/scripts/kb.mjs help
-//   node services/knowledge/scripts/kb.mjs search "베이즈 정리" --kinds fact,page --limit 10
+//   node services/knowledge/scripts/kb.mjs search "Bayes theorem" --kinds fact,page --limit 10
 //   node services/knowledge/scripts/kb.mjs fact-add --json '{"page":"STA301","text":"Term Test 1: 10/17 (20%)"}'
 //   node services/knowledge/scripts/kb.mjs fact-add --file facts.json      (a JSON array = one call per item)
 //   node services/knowledge/scripts/kb.mjs purge --json '{"target":"fact","id":"...","reason":"wrong"}' --yes

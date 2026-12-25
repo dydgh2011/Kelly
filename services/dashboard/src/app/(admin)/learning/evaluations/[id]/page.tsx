@@ -6,7 +6,7 @@ import { learning, LearningError } from '@/lib/learning';
 import type { AssignmentDetail, EvaluationDetail, Skill } from '@/lib/learning-types';
 import { LEARNING_UUID, levelLabel, submissionHref, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,8 @@ export default async function EvaluationPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: LearningSearchParams;
 }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.learnEvaluations;
   if (!LEARNING_UUID.test(id)) notFound();
 

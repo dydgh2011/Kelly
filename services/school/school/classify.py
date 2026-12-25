@@ -13,15 +13,13 @@ from .mailrules import ROUTE, default_action, find_rule
 
 URGENT_WORDS = re.compile(
     r"(midterm|final exam|\bexam\b|\btest\b|\bquiz\b|deadline|\bdue\b|extension|extended|cancel|postpone|"
-    r"room change|location|make-?up|regrade|remark|marks? (are |is )?(released|available|posted)|"
-    r"시험|마감|연장|취소|휴강|변경|재채점)",
+    r"room change|location|make-?up|regrade|remark|marks? (are |is )?(released|available|posted))",
     re.I,
 )
 # In a mail body ordinary words ("due to", "test") are common, so the body check is stricter.
 URGENT_BODY = re.compile(
     r"(midterm|final exam|\bexams?\b|\bquiz(zes)?\b|deadline|due (date|on|by)|extension|cancell?ed|postponed?|"
-    r"room change|make-?up (test|exam|quiz)|regrade|remark request|"
-    r"시험|마감|연장|취소|휴강|장소 변경|재채점)",
+    r"room change|make-?up (test|exam|quiz)|regrade|remark request)",
     re.I,
 )
 # Notification mail that duplicates what the APIs already give.

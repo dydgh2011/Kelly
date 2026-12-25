@@ -1,11 +1,12 @@
 import { backendMessage } from '@/components/ui';
 import { learning } from '@/lib/learning';
 import { scheduleDate, scheduleHref, schedulePeriod } from '@/lib/learning-schedule-view';
-import { authorizePost, back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { authorizePost, back } from '@/lib/routes';
 import { audit } from '@/lib/server';
 
 export async function POST(request: Request) {
-  const t = await routeT();
+  const t = en;
   const x = t.learnFlash;
   let form: FormData;
   try {

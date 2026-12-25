@@ -22,17 +22,17 @@ function setup() {
 function seed() {
   const s = setup();
   const { kb, tick } = s;
-  kb.savePage({ title: 'CSC303', type: 'course', aliases: ['자료구조'] }, 'hermes');
+  kb.savePage({ title: 'CSC303', type: 'course', aliases: ['Data Structs'] }, 'hermes');
   tick();
   kb.savePage({ title: 'Heaps', type: 'topic' }, 'hermes');
   tick();
   const score = kb.addFact({ page: 'CSC303', text: 'Term Test 1: 10/15', kind: 'score' }, 'hermes');
   tick();
-  const exam = kb.addFact({ page: 'CSC303', text: '기말 2026-12-16 09:00', kind: 'exam' }, 'hermes');
+  const exam = kb.addFact({ page: 'CSC303', text: 'Final 2026-12-16 09:00', kind: 'exam' }, 'hermes');
   tick();
   const long = kb.addFact({ page: 'Heaps', text: `heap ${'x'.repeat(400)}` }, 'hermes');
   kb.link({ from: 'Heaps', to: 'CSC303', relation: 'part_of' }, 'hermes');
-  kb.addActivity({ kind: 'study', title: 'heap 복습', pages: ['CSC303', 'Heaps'] }, 'hermes');
+  kb.addActivity({ kind: 'study', title: 'heap review', pages: ['CSC303', 'Heaps'] }, 'hermes');
   return { ...s, score: score.id, exam: exam.id, long: long.id };
 }
 
@@ -57,7 +57,7 @@ describe('graph view', () => {
     const course = g.pages.find((p) => p.slug === 'csc303')!;
     assert.deepEqual(
       { title: course.title, type: course.type, aliases: course.aliases, archived: course.archived, counts: course.counts },
-      { title: 'CSC303', type: 'course', aliases: ['자료구조'], archived: false, counts: { facts: 2, archivedFacts: 0, activities: 1 } },
+      { title: 'CSC303', type: 'course', aliases: ['Data Structs'], archived: false, counts: { facts: 2, archivedFacts: 0, activities: 1 } },
     );
     assert.match(course.id, /^[0-9a-f-]{36}$/);
     assert.deepEqual(g.links, [{ source: 'heaps', target: 'csc303', relation: 'part_of', note: null }]);
@@ -70,7 +70,7 @@ describe('graph view', () => {
     const withFacts = kb.graphView(new URLSearchParams({ facts: '1' }));
     assert.equal(withFacts.facts!.length, 3);
     const exam = withFacts.facts!.find((f) => f.kind === 'exam')!;
-    assert.deepEqual({ page: exam.page, text: exam.text, status: exam.status, clipped: exam.clipped }, { page: 'csc303', text: '기말 2026-12-16 09:00', status: 'active', clipped: false });
+    assert.deepEqual({ page: exam.page, text: exam.text, status: exam.status, clipped: exam.clipped }, { page: 'csc303', text: 'Final 2026-12-16 09:00', status: 'active', clipped: false });
     const long = withFacts.facts!.find((f) => f.page === 'heaps')!;
     assert.equal((long.text as string).length, 200, 'long facts come as a 200-character excerpt');
     assert.equal(long.clipped, true);
@@ -88,7 +88,7 @@ describe('graph view', () => {
     assert.deepEqual(live.links, [], 'links to archived pages are hidden');
     const all = kb.graphView(new URLSearchParams({ facts: '1', archived: '1' }));
     assert.equal(all.pages.find((p) => p.slug === 'heaps')!.archived, true);
-    assert.deepEqual(all.facts!.map((f) => `${f.status}:${(f.text as string).slice(0, 10)}`).sort(), ['active:Term Test ', 'active:heap xxxxx', 'removed:기말 2026-12']);
+    assert.deepEqual(all.facts!.map((f) => `${f.status}:${(f.text as string).slice(0, 10)}`).sort(), ['active:Term Test ', 'active:heap xxxxx', 'removed:Final 2026']);
     assert.equal(all.pages.find((p) => p.slug === 'csc303')!.counts.archivedFacts, 1);
     assert.equal(all.links.length, 1);
   });
@@ -156,8 +156,8 @@ describe('dashboard edits', () => {
 
   it('changes page title and aliases, archives and unarchives a page', () => {
     const { kb, db } = seed();
-    const r = kb.editPage({ page: 'csc303', title: 'CSC303 Data Structures', aliases: ['자료구조', 'DS'], reason: 'full name' }, 'dashboard');
-    assert.deepEqual([r.changed, r.page.slug, r.page.title, r.page.aliases], [true, 'csc303', 'CSC303 Data Structures', ['자료구조', 'DS']]);
+    const r = kb.editPage({ page: 'csc303', title: 'CSC303 Data Structures', aliases: ['Data Structs', 'DS'], reason: 'full name' }, 'dashboard');
+    assert.deepEqual([r.changed, r.page.slug, r.page.title, r.page.aliases], [true, 'csc303', 'CSC303 Data Structures', ['Data Structs', 'DS']]);
     let c = lastChange(db);
     assert.deepEqual([c.actor, c.action, c.entity, c.detail.reason], ['dashboard', 'update', 'page', 'full name']);
     assert.equal(kb.findPage('DS')?.slug, 'csc303');
@@ -200,7 +200,7 @@ describe('dashboard edits', () => {
     t(() => kb.editFact(score, { kind: 'grade', reason: 'r' }, 'dashboard'), /kind must be one of/);
     t(() => kb.editFact(score, { text: '', reason: 'r' }, 'dashboard'), /Nothing to change|text/);
     t(() => kb.editFact(score, { text: 'x'.repeat(1001), reason: 'r' }, 'dashboard'), /longer than 1000/);
-    t(() => kb.editFact(score, { text: '기말 2026-12-16 09:00', reason: 'r' }, 'dashboard'), /already has an active fact/);
+    t(() => kb.editFact(score, { text: 'Final 2026-12-16 09:00', reason: 'r' }, 'dashboard'), /already has an active fact/);
     t(() => kb.editFact(score, { kind: 'exam', status: 'active', reason: 'r' }, 'dashboard'), /Unexpected fields: status/);
     t(() => kb.editFact('00000000-0000-4000-8000-000000000000', { kind: 'exam', reason: 'r' }, 'dashboard'), /No fact/);
     t(() => kb.setFactArchived(score, { archived: 'yes', reason: 'r' }, 'dashboard'), /archived must be true or false/);
@@ -208,7 +208,7 @@ describe('dashboard edits', () => {
     t(() => kb.editPage({ page: 'CSC303', title: 'X', reason: 'r' }, 'dashboard'), /No page with slug/);
     t(() => kb.editPage({ page: 'new-page', title: 'New', reason: 'r' }, 'dashboard'), /No page with slug/);
     t(() => kb.editPage({ page: 'heaps', title: 'CSC303', reason: 'r' }, 'dashboard'), /already names the page/);
-    t(() => kb.editPage({ page: 'heaps', aliases: ['자료구조'], reason: 'r' }, 'dashboard'), /already names the page/);
+    t(() => kb.editPage({ page: 'heaps', aliases: ['Data Structs'], reason: 'r' }, 'dashboard'), /already names the page/);
     t(() => kb.editPage({ page: 'me', archived: true, reason: 'r' }, 'dashboard'), /cannot be archived/);
     t(() => kb.editPage({ page: 'preferences', archived: true, reason: 'r' }, 'dashboard'), /cannot be archived/);
     t(() => kb.editPage({ page: 'heaps', type: 'course', reason: 'r' }, 'dashboard'), /Unexpected fields: type/);
@@ -227,7 +227,7 @@ describe('dashboard edits', () => {
     t(() => kb.setFactArchived(score, { archived: true, reason: 'r' }, 'dashboard'), /replaced by a newer version/);
     kb.setFactArchived(exam, { archived: true, reason: 'r' }, 'dashboard');
     t(() => kb.editFact(exam, { kind: 'deadline', reason: 'r' }, 'dashboard'), /archived; unarchive/);
-    kb.addFact({ page: 'csc303', text: '기말 2026-12-16 09:00' }, 'hermes');
+    kb.addFact({ page: 'csc303', text: 'Final 2026-12-16 09:00' }, 'hermes');
     t(() => kb.setFactArchived(exam, { archived: false, reason: 'r' }, 'dashboard'), /already has an active fact/);
     assert.equal(kb.factDetail(r.fact.id).status, 'active');
   });
@@ -285,8 +285,8 @@ describe('API clients', () => {
     assert.equal(((await archive.json()) as { fact: { status: string } }).fact.status, 'removed');
     assert.equal((await call(keys.dashboard, `/edit/facts/${ids.exam}/archive`, { archived: false, reason: 'right after all' })).status, 200);
     assert.equal(lastChange(db).action, 'restore');
-    const page = await call(keys.dashboard, '/edit/pages', { page: 'heaps', aliases: ['힙'], reason: 'Korean name' });
-    assert.deepEqual(((await page.json()) as { page: { aliases: string[] } }).page.aliases, ['힙']);
+    const page = await call(keys.dashboard, '/edit/pages', { page: 'heaps', aliases: ['Priority queue'], reason: 'other name' });
+    assert.deepEqual(((await page.json()) as { page: { aliases: string[] } }).page.aliases, ['Priority queue']);
     assert.equal((await call(keys.dashboard, '/edit/links', { from: 'csc303', to: 'heaps', relation: 'uses', reason: 'covers' })).status, 200);
     assert.equal(lastChange(db).actor, 'dashboard');
     // validation errors come back as 4xx with a message
@@ -340,7 +340,7 @@ describe('API clients', () => {
     assert.equal((await call(keys.broker, '/graph')).status, 200);
     assert.equal((await call(keys.broker, '/graph/view')).status, 200);
     assert.equal((await call(keys.broker, '/raw/file', {})).status, 403);
-    const added = (await (await call(keys.broker, '/facts', { page: 'heaps', text: 'min-heap 정의' })).json()) as { id: string };
+    const added = (await (await call(keys.broker, '/facts', { page: 'heaps', text: 'min-heap definition' })).json()) as { id: string };
     assert.equal(lastChange(db).actor, 'hermes');
     assert.equal((await call(keys.broker, '/purge', { target: 'fact', id: added.id, reason: 'test' })).status, 200);
     // school: status and adding originals only

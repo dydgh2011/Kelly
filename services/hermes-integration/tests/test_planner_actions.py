@@ -36,7 +36,7 @@ def run(action, client, **args):
 
 REPORT = {"id": 7, "itemKind": "block", "itemId": BLOCK, "todoId": TODO, "title": "S3 · STA301", "category": "study",
           "course": "STA301", "date": "2026-11-27", "plannedStart": "13:00", "plannedEnd": "14:15", "plannedMinutes": 75,
-          "actualStart": None, "actualEnd": "14:45", "minutes": 105, "status": "late", "percent": 100, "note": "어려웠음",
+          "actualStart": None, "actualEnd": "14:45", "minutes": 105, "status": "late", "percent": 100, "note": "it was hard",
           "corrects": None, "createdAt": ""}
 TODO_ROW = {"id": TODO, "title": "S3 · STA301", "estimateMinutes": 300, "doneMinutes": 105, "deadline": "2026-11-30",
             "priority": 2, "status": "open"}
@@ -45,9 +45,9 @@ TODO_ROW = {"id": TODO, "title": "S3 · STA301", "estimateMinutes": 300, "doneMi
 class PlannerActionsTest(unittest.TestCase):
     def test_report_records_and_offers_nothing_by_itself(self):
         client = FakeClient({("POST", "/planner/reports"): {"report": REPORT, "todo": TODO_ROW}})
-        out = run("report", client, block_id=BLOCK, report_status="late", actual_end="14:45", notes="어려웠음")
+        out = run("report", client, block_id=BLOCK, report_status="late", actual_end="14:45", notes="it was hard")
         self.assertTrue(out["ok"])
-        self.assertEqual(client.calls[-1][2], {"status": "late", "blockId": BLOCK, "actualEnd": "14:45", "note": "어려웠음"})
+        self.assertEqual(client.calls[-1][2], {"status": "late", "blockId": BLOCK, "actualEnd": "14:45", "note": "it was hard"})
         self.assertIn("Recorded (report_id 7)", out["display"])
         self.assertIn("finished late · planned 13:00-14:15 (75 min) · actual ?-14:45 105 min", out["display"])
         self.assertIn("Todo progress", out["display"])
@@ -55,8 +55,8 @@ class PlannerActionsTest(unittest.TestCase):
         # a correction points at the report; something unplanned needs a title and a date
         run("report", client, corrects_report_id=7, report_status="late", minutes=90)
         self.assertEqual(client.calls[-1][2], {"status": "late", "corrects": 7, "minutes": 90})
-        run("report", client, title="산책", date="2026-11-27", report_status="done", minutes=30)
-        self.assertEqual(client.calls[-1][2], {"status": "done", "title": "산책", "date": "2026-11-27", "minutes": 30})
+        run("report", client, title="Walk", date="2026-11-27", report_status="done", minutes=30)
+        self.assertEqual(client.calls[-1][2], {"status": "done", "title": "Walk", "date": "2026-11-27", "minutes": 30})
         n = len(client.calls)
         self.assertEqual(run("report", client, block_id=BLOCK, report_status="finished")["error"]["code"], "usage_error")
         self.assertEqual(run("report", client, report_status="done")["error"]["code"], "usage_error")
@@ -78,20 +78,20 @@ class PlannerActionsTest(unittest.TestCase):
             {"kind": "overdue", "date": "2026-11-20", "title": "Art Technical Test", "todoId": TODO, "minutesLeft": 120, "daysLeft": -6},
             {"kind": "deadline", "date": "2026-12-01", "title": "HW#4", "todoId": TODO, "minutesLeft": 60, "daysLeft": 5},
             {"kind": "exam", "date": "2026-12-10", "start": "17:00", "end": "20:00", "title": "STA301H5 Final Exam",
-             "label": "STA301 기말 17:00–20:00", "eventId": "e1", "daysLeft": 14}]}
+             "label": "STA301 final 17:00–20:00", "eventId": "e1", "daysLeft": 14}]}
         client = FakeClient({("GET", "/planner/agenda"): agenda})
         lines = run("agenda", client, days=30)["display"].splitlines()
         self.assertEqual(client.calls[-1][1], "/planner/agenda?days=30")
         self.assertEqual(lines[1:], [
             "  2026-11-20 [overdue] Art Technical Test (6 days ago, 120 min left)",
             "  2026-12-01 [deadline] HW#4 (D-5, 60 min left)",
-            "  2026-12-10 17:00-20:00 [exam] STA301 기말 17:00–20:00 (D-14)",
+            "  2026-12-10 17:00-20:00 [exam] STA301 final 17:00–20:00 (D-14)",
         ])
 
     def test_todo_schedule_shows_first_then_writes_after_the_ok(self):
         preview = {"todo": TODO_ROW, "dryRun": True, "block": {"date": "2026-11-27", "start": "14:00", "end": "15:00",
                                                                "title": "S3 · STA301", "category": "study"},
-                   "overlaps": [{"date": "2026-11-27", "start": "14:30", "end": "15:30", "title": "병원", "replaceable": True}]}
+                   "overlaps": [{"date": "2026-11-27", "start": "14:30", "end": "15:30", "title": "Clinic", "replaceable": True}]}
         written = {"todo": TODO_ROW, "overlaps": [], "block": {"id": BLOCK, "date": "2026-11-27", "start": "14:00", "end": "15:00",
                                                                "title": "S3 · STA301", "category": "study"}}
         client = FakeClient({("POST", f"/planner/todos/{TODO}/schedule"): lambda body: preview if body.get("dryRun") else written})
@@ -99,7 +99,7 @@ class PlannerActionsTest(unittest.TestCase):
         asked = run("todo_schedule", client, **args)
         self.assertEqual(asked["error"]["code"], "needs_confirmation")
         self.assertIn("2026-11-27 14:00-15:00 S3 · STA301 (study) -> Kelly calendar", asked["error"]["message"])
-        self.assertIn("2026-11-27 14:30-15:30 병원", asked["error"]["message"])
+        self.assertIn("2026-11-27 14:30-15:30 Clinic", asked["error"]["message"])
         self.assertTrue(all(c[2].get("dryRun") for c in client.calls), "nothing written before the OK")
         done = run("todo_schedule", client, **args, confirmed_by_user=True)
         self.assertTrue(done["ok"])
@@ -108,22 +108,22 @@ class PlannerActionsTest(unittest.TestCase):
 
     def test_block_update_asks_when_the_new_time_overlaps(self):
         clash = {"block": {"id": BLOCK, "date": "2026-11-27", "start": "12:30", "end": "13:30", "dryRun": True,
-                           "overlaps": [{"date": "2026-11-27", "start": "12:00", "end": "13:00", "title": "병원", "replaceable": True}]}}
+                           "overlaps": [{"date": "2026-11-27", "start": "12:00", "end": "13:00", "title": "Clinic", "replaceable": True}]}}
         moved = {"block": {"id": BLOCK, "date": "2026-11-27", "start": "12:30", "end": "13:30", "overlaps": []}}
         client = FakeClient({("POST", f"/planner/blocks/{BLOCK}/update"): lambda body: clash if body.get("dryRun") else moved})
         asked = run("block_update", client, block_id=BLOCK, start="12:30")
         self.assertEqual(asked["error"]["code"], "needs_confirmation")
-        self.assertIn("2026-11-27 12:00-13:00 병원", asked["error"]["message"])
+        self.assertIn("2026-11-27 12:00-13:00 Clinic", asked["error"]["message"])
         self.assertEqual(len(client.calls), 1)
         self.assertTrue(run("block_update", client, block_id=BLOCK, start="12:30", confirmed_by_user=True)["ok"])
         self.assertEqual(client.calls[-1][2], {"start": "12:30"})
         # a rename needs no preview
         client.calls.clear()
-        run("block_update", client, block_id=BLOCK, title="책")
-        self.assertEqual([c[2] for c in client.calls], [{"title": "책"}])
+        run("block_update", client, block_id=BLOCK, title="Reading")
+        self.assertEqual([c[2] for c in client.calls], [{"title": "Reading"}])
 
     def test_allow_past_is_passed_only_when_given(self):
-        event = {"event": {"id": "", "title": "x", "category": "personal", "when": "11/20(금) 12:00–13:00", "overlaps": [], "replaced": []}}
+        event = {"event": {"id": "", "title": "x", "category": "personal", "when": "Fri 11/20 12:00–13:00", "overlaps": [], "replaced": []}}
         client = FakeClient({("POST", "/planner/events"): event, ("POST", "/planner/blocks"): {"block": {"id": BLOCK}}})
         run("event_add", client, title="x", date="2026-11-20", start="12:00", end="13:00", category="personal", allow_past=True)
         self.assertTrue(all(c[2]["allowPast"] is True for c in client.calls))
@@ -142,7 +142,7 @@ class PlannerActionsTest(unittest.TestCase):
         self.assertIn("[warning] \"Art Technical Test\" looks like an exam", out["display"])
 
     def test_day_marks_reported_items_and_exam_days(self):
-        day = {"date": "2026-11-27", "weekday": "금", "status": "draft", "pendingChanges": False, "noAutoDraft": None,
+        day = {"date": "2026-11-27", "weekday": "Fri", "status": "draft", "pendingChanges": False, "noAutoDraft": None,
                "blocks": [{"id": BLOCK, "start": "13:00", "end": "14:15", "title": "S3", "category": "study",
                            "reported": {"reportId": 8, "status": "late", "minutes": 90, "actualStart": None, "actualEnd": "14:30"}}],
                "events": [{"id": "lee1", "seriesId": None, "start": "17:00", "end": "17:30", "title": "LeetCode", "allDay": False,

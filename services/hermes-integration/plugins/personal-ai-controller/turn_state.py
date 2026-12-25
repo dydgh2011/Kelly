@@ -71,7 +71,7 @@ def is_personal_ai(tool_name: str) -> bool:
 
 
 # Hermes's built-in memo tool. Its writes are not Personal AI changes (no guard), but the footer lists them so a
-# "기억해 뒀어" that only reached MEMORY.md / USER.md is visible as not being in the knowledge store (2026-11-26).
+# "I will remember that" that only reached MEMORY.md / USER.md is visible as not being in the knowledge store.
 MEMORY_TOOL = "memory"
 MEMORY_WRITES = frozenset({"add", "patch", "remove"})
 
@@ -151,8 +151,8 @@ def succeeded(result: Any) -> bool:
     return isinstance(data, dict) and (data.get("ok") is True or data.get("success") is True)
 
 
-# Bulk planner actions answer ok with a list of what changed; an empty list means nothing changed (2026-11-26:
-# "점심 30분" when every lunch was already 30 minutes; Kelly still said "23개를 30분으로 맞췄어요").
+# Bulk planner actions answer ok with a list of what changed; an empty list means nothing changed ("make
+# lunch 30 minutes" when every lunch already is).
 NOOP_CHECKED = frozenset({"retime_matching", "reflow", "travel_apply", "travel_set", "undo"})
 
 

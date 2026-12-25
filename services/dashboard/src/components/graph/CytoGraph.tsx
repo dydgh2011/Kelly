@@ -1,6 +1,6 @@
 'use client';
 
-import { useT } from '@/i18n/client';
+import { en } from '@/i18n';
 import cytoscape, { type Core, type ElementDefinition, type StylesheetJson } from 'cytoscape';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import s from './graph.module.css';
@@ -105,7 +105,7 @@ export function CytoGraph({
   label: string;
   tools?: ReactNode;
 }) {
-  const ui = useT().graphUi;
+  const ui = en.graphUi;
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   /** The view before the current focus began; restored when the selection is cleared. */

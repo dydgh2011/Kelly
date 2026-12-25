@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ProposalDiffView, RoadmapTree } from '@/components/RoadmapTree';
-import { en, ko } from '@/i18n';
+import { en } from '@/i18n';
 import type { ProposalDiff, RoadmapContent } from '@/lib/learning-types';
 import { MODULES } from '@/modules/registry';
 
@@ -31,7 +31,6 @@ describe('learning UI', () => {
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
     expect(html).toContain(en.learn.tree.aiSuggested);
-    expect(renderToStaticMarkup(<RoadmapTree t={ko} content={content} />)).toContain(ko.learn.tree.aiSuggested);
     expect(html).toContain('href="https://react.dev"');
     expect(html).not.toContain('javascript:');
   });

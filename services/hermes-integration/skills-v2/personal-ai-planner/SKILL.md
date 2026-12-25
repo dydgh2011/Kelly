@@ -33,13 +33,13 @@ Every event has exactly one category; the planner sets its Google colour, so the
 | `personal` | appointments, personal events | purple (Grape) |
 | `birthday` | birthdays, anniversaries | pink (Flamingo) |
 
-Choose: lectures/tutorials/labs → `class`; anything with other people or errands → `personal`; repeating self-care → `routine`. Plan blocks get `study` for todos of kind `study`, `routine` for `habit`, else `task`. Never create `deadline` events yourself: give the todo a deadline. **Exams, tests and quizzes are events, not todos** (2026-11-26): the sitting is an `event_add` with category `class` at its real time; only the preparation is a todo ("STA301 final prep", deadline before the sitting). Due dates of assignments are todos with deadlines. If `todo_add` returns a `[주의]` warning about an exam-like title, tell the owner and offer to add the sitting as an event and archive that todo.
+Choose: lectures/tutorials/labs → `class`; anything with other people or errands → `personal`; repeating self-care → `routine`. Plan blocks get `study` for todos of kind `study`, `routine` for `habit`, else `task`. Never create `deadline` events yourself: give the todo a deadline. **Exams, tests and quizzes are events, not todos**: the sitting is an `event_add` with category `class` at its real time; only the preparation is a todo ("STA301 final prep", deadline before the sitting). Due dates of assignments are todos with deadlines. If `todo_add` returns a `[warning]` line about an exam-like title, tell the owner and offer to add the sitting as an event and archive that todo.
 
 ## What runs by itself
 
 - Mon-Sat 22:30 (setting `draftAt`, default 30 min before `sleepStart`) tomorrow's draft, Sunday the next Monday-Sunday, 06:00 (`sleepEnd`) today's plan (Discord, with a mention).
-- **Final-exam days** (a timed exam event whose title has a `noDraftExamWords` word: final, 기말): the scheduled drafts plan nothing on that day and the evening draft message for it is not posted; the morning message shows only the calendar. If the owner asks you to plan such a day, `generate` still works.
-- Reminders: 15 minutes before timed events (5 before events of 60 minutes or less). Events whose title has a `quietEvents` word (meals, breaks, shower, wake-up) get none; events starting within `bundleMinutes` (30) after one reminder are listed in it ("이어서 …") and get no reminder of their own. Change these with `settings_update` when the owner asks.
+- **Final-exam days** (a timed exam event whose title has a `noDraftExamWords` word: final): the scheduled drafts plan nothing on that day and the evening draft message for it is not posted; the morning message shows only the calendar. If the owner asks you to plan such a day, `generate` still works.
+- Reminders: 15 minutes before timed events (5 before events of 60 minutes or less). Events whose title has a `quietEvents` word (meals, breaks, shower, wake-up) get none; events starting within `bundleMinutes` (30) after one reminder are listed in it and get no reminder of their own. Change these with `settings_update` when the owner asks.
 - Deadline markers appear/move/disappear with the todos within a minute.
 
 ## Procedure: setting up the schedule (proposals)

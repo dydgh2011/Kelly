@@ -43,22 +43,22 @@ PREFERENCES_SLUG = "preferences"
 
 # ---- rules (first match wins) -------------------------------------------------------------------
 
-EXAM_WORD = re.compile(r"기말|중간|시험|퀴즈|exam|test|quiz|final|midterm", re.I)
-DEADLINE_WORD = re.compile(r"마감|제출|due|deadline|과제|assignment|\bA\d\b|\bPS\d\b", re.I)
-GRADING = re.compile(r"배점|비중|감점|성적\s*(산출|구성|비율)|grading|weight|late\s*penalty", re.I)
-GRADING_HEADER = re.compile(r"\s*(배점|비중|성적\s*(산출|구성|비율)|grading)\b", re.I)
-RESOURCE = re.compile(r"연습문제|Exercise|\d+\s*문제|교재|textbook|노트|notes|강의\s*자료|슬라이드|slides|문제집|practice", re.I)
-HABIT_WORD = re.compile(r"매일|매주|아침마다|저녁마다|루틴|습관|every\s*(day|week)", re.I)
-PREFERENCE_WORD = re.compile(r"^\s*선호|좋아해|싫어해|원해|prefers?\b", re.I)
-SCORE_WORD = re.compile(r"test|quiz|퀴즈|시험|점수|score|midterm|final|기말|중간|과제|assignment|\bA\d\b|lab|점", re.I)
+EXAM_WORD = re.compile(r"exam|test|quiz|final|midterm", re.I)
+DEADLINE_WORD = re.compile(r"due|deadline|assignment|\bA\d\b|\bPS\d\b", re.I)
+GRADING = re.compile(r"grading|weight|penalty|\blate\b.*\d\s*%", re.I)
+GRADING_HEADER = re.compile(r"\s*grading\b", re.I)
+RESOURCE = re.compile(r"Exercise|\d+\s*(?:problems|questions)|textbook|notes|slides|practice", re.I)
+HABIT_WORD = re.compile(r"every\s*(day|week)|routine|habit", re.I)
+PREFERENCE_WORD = re.compile(r"prefers?\b", re.I)
+SCORE_WORD = re.compile(r"test|quiz|score|midterm|final|assignment|\bA\d\b|lab|points?|marks?", re.I)
 FRACTION = re.compile(r"(?<![\d./:-])(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)(?![\d/])")
-DATE_AFTER = re.compile(r"\s*(\(|[월화수목금토일]\b|[월화수목금토일]\)|\d{1,2}:\d{2})")
-DATED = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|(?<![\d./])\d{1,2}/\d{1,2}(?=\s*[(월화수목금토일)]|\s+\d{1,2}:\d{2})")
+DATE_AFTER = re.compile(r"\s*(\(|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\d{1,2}:\d{2})", re.I)
+DATED = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|(?<![\d./])\d{1,2}/\d{1,2}(?=\s*[()]|\s*(?:mon|tue|wed|thu|fri|sat|sun)|\s+\d{1,2}:\d{2})", re.I)
 TIME_RANGE = cb.INTENTS["exam"][2]
 
 
 def _score(text: str) -> bool:
-    """A result like 'Test 1은 10/15' or '13.5/25' (not a date like '(12/03 목)' or '12/16 09:00')."""
+    """A result like 'Test 1: 10/15' or '16.5/25' (not a date like '(12/03 Thu)' or '12/16 09:00')."""
     if cb.TOTAL_SCORE.search(text):
         return True
     if not SCORE_WORD.search(text):
@@ -77,7 +77,7 @@ RULES: list[tuple[str, str, Callable[[str, dict[str, Any]], bool]]] = [
     ("preference", "preferences-page", lambda t, p: p.get("slug") == PREFERENCES_SLUG),
     ("habit", "habit-page", lambda t, p: p.get("type") == "habit"),
     ("mistake", "mistake-words", lambda t, p: bool(kc.MISTAKE.search(t))),
-    # "배점: ... A1 10%(10/10 마감) ... Midterm 2026-11-06" lists dates and fractions but is grading.
+    # "Grading: ... A1 10% (due 10/10) ... Midterm 2026-11-06" lists dates and fractions but is grading.
     ("grading", "grading-header", lambda t, p: bool(GRADING_HEADER.match(t))),
     ("score", "score", lambda t, p: _score(t)),
     ("exam", "exam-date", lambda t, p: bool(EXAM_WORD.search(t)) and bool(TIME_RANGE.search(t) or DATED.search(t))),

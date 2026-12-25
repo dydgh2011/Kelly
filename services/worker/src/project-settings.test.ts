@@ -73,7 +73,7 @@ describe('project settings: registry values', () => {
 
   it('owner commit message: only a subject, never worker or task lines', () => {
     assert.equal(ownerCommitMessage({ instruction: 'x' }, 'feat: add page'), 'feat: add page\n');
-    assert.equal(ownerCommitMessage({ instruction: '  README에 설치 방법 추가\n자세히' }, null), 'README에 설치 방법 추가\n');
+    assert.equal(ownerCommitMessage({ instruction: '  Add setup steps to the README\nin detail' }, null), 'Add setup steps to the README\n');
     assert.equal(ownerCommitMessage({ instruction: 'Ask Claude Code to fix it' }, null), 'Update project files\n');
     assert.equal([...ownerCommitMessage({ instruction: 'a'.repeat(200) }, null).trim()].length, 72);
   });
@@ -137,7 +137,7 @@ describe('project settings: commit style analysis', () => {
   });
 
   it('derives a plain Korean style', () => {
-    const a = analyzeCommitSubjects(['일정 화면 추가', '로그인 오류 수정', '지식 그래프 편집', 'README 정리'])!;
+    const a = analyzeCommitSubjects(Array.from({ length: 4 }, (_, i) => `\u{C218}\u{C815} ${i}`))!;
     assert.equal(a.language, 'korean');
     assert.match(a.guide, /plain summary/);
     assert.match(a.guide, /Korean/);
@@ -184,7 +184,7 @@ describe('project settings: prompt and commit subject', () => {
     assert.equal(extractCommitSubject('COMMIT_MESSAGE:   '), null);
     assert.equal(extractCommitSubject('no marker'), null);
     assert.equal(extractCommitSubject(`COMMIT_MESSAGE: a${BEL}b\tc`), 'a b c');
-    assert.equal([...extractCommitSubject(`COMMIT_MESSAGE: ${'가'.repeat(300)}`)!].length, 100);
+    assert.equal([...extractCommitSubject(`COMMIT_MESSAGE: ${'é'.repeat(300)}`)!].length, 100);
   });
 });
 

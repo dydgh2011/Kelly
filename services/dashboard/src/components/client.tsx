@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { useT } from '@/i18n/client';
+import { en } from '@/i18n';
 import { NAV_ORDER_COOKIE, orderItems, serializeNavOrder } from '@/lib/nav-order';
 
 export { orderItems };
@@ -10,7 +10,7 @@ export { orderItems };
 /** Re-renders the server page every `seconds` while enabled (no data is cached in the browser). */
 export function AutoRefresh({ seconds = 5 }: { seconds?: number }) {
   const router = useRouter();
-  const t = useT();
+  const t = en;
   const [on, setOn] = useState(true);
   useEffect(() => {
     if (!on) return;
@@ -27,7 +27,7 @@ export function AutoRefresh({ seconds = 5 }: { seconds?: number }) {
 }
 
 export function ThemeToggle() {
-  const t = useT();
+  const t = en;
   const toggle = () => {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
     document.documentElement.dataset.theme = next;
@@ -55,7 +55,7 @@ function writeOrderCookie(order: string[]) {
 
 export function NavLinks({ items, initialOrder }: { items: Array<{ href: string; title: string }>; initialOrder: string[] }) {
   const path = usePathname();
-  const t = useT();
+  const t = en;
   const [order, setOrder] = useState<string[]>(initialOrder);
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);

@@ -93,9 +93,9 @@ class ToolTest(unittest.TestCase):
         out = self.planner(action="day", date="2026-11-23")
         self.assertTrue(out["ok"])
         self.assertEqual(out["display"].splitlines(), [
-            "2026-11-23(월) draft (not confirmed)",
-            "  [due by this day] all day 마감: 보고서",
-            "  [plan·study] 07:00-08:30 알고리즘 과제 (block_id 11111111-1111-4111-8111-111111111111)",
+            "2026-11-23(Mon) draft (not confirmed)",
+            "  [due by this day] all day Due: Report",
+            "  [plan·study] 07:00-08:30 Algorithms homework (block_id 11111111-1111-4111-8111-111111111111)",
             "  [class] 09:00-11:00 CSC303 (event_id lec1_20261123T140000Z, repeating)",
         ])
         self.assertEqual(self.mock.planner_calls[-1][:2], ("GET", "/planner/day?date=2026-11-23"))
@@ -116,19 +116,19 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(self.planner(action="block_add", date="23-11-2026", start="07:00", end="08:00")["error"]["code"], "usage_error")
         self.assertEqual(self.planner(action="block_add", date="2026-11-23", start="7pm", end="08:00")["error"]["code"], "usage_error")
         self.assertEqual(self.planner(action="block_remove", block_id="../todos")["error"]["code"], "usage_error")
-        self.assertEqual(self.planner(action="todo_add", title="보고서")["error"]["code"], "usage_error")
+        self.assertEqual(self.planner(action="todo_add", title="Report")["error"]["code"], "usage_error")
         self.assertEqual(self.planner(action="settings_update", settings={"token": "x"})["error"]["code"], "usage_error")
         self.assertFalse(getattr(self.mock, "planner_calls", []))
-        added = self.planner(action="todo_add", title="보고서", estimate_minutes=90, deadline="2026-11-30")
+        added = self.planner(action="todo_add", title="Report", estimate_minutes=90, deadline="2026-11-30")
         self.assertIn("due 2026-11-30", added["display"])
-        self.assertEqual(self.mock.planner_calls[-1][2], {"title": "보고서", "estimateMinutes": 90, "deadline": "2026-11-30"})
+        self.assertEqual(self.mock.planner_calls[-1][2], {"title": "Report", "estimateMinutes": 90, "deadline": "2026-11-30"})
 
     def test_planner_fixed_events_and_import(self):
-        added = self.planner(action="event_add", title="치과", date="2026-11-24", start="15:00", end="16:00", category="personal")
+        added = self.planner(action="event_add", title="Dentist", date="2026-11-24", start="15:00", end="16:00", category="personal")
         self.assertTrue(added["ok"])
-        self.assertEqual(self.mock.planner_calls[-1][2], {"title": "치과", "date": "2026-11-24", "category": "personal",
+        self.assertEqual(self.mock.planner_calls[-1][2], {"title": "Dentist", "date": "2026-11-24", "category": "personal",
                                                           "start": "15:00", "end": "16:00"})
-        weekly = self.planner(action="event_add", title="헬스", date="2026-11-24", start="07:00", end="08:00", category="routine",
+        weekly = self.planner(action="event_add", title="Workout", date="2026-11-24", start="07:00", end="08:00", category="routine",
                               repeat="weekly", repeat_days=["MO", "TH"], until="2026-12-31")
         self.assertTrue(weekly["ok"])
         self.assertEqual(self.mock.planner_calls[-1][2]["repeatDays"], ["MO", "TH"])
@@ -146,14 +146,14 @@ class ToolTest(unittest.TestCase):
 
         self.assertEqual(self.planner(action="reference_sync", calendars=["Classes"])["display"], "Classes: 26 events (26 repeating)")
         found = self.planner(action="reference_search", text="gym", calendar_name="Rountine")
-        self.assertEqual(found["display"], "[Rountine] Gym · 매주 화·수·목 19:00–21:00")
+        self.assertEqual(found["display"], "[Routine] Gym · Tue, Wed, Thu weekly 19:00–21:00")
         self.assertEqual(self.mock.planner_calls[-1][2], {"text": "gym", "calendar": "Rountine"})
 
     def test_planner_overlaps_ask_first_and_replace_only_after_the_answer(self):
         args = dict(action="event_add", title="HW#4", date="2026-11-23", start="08:00", end="10:00", category="study")
         asked = self.planner(**args)
         self.assertEqual(asked["error"]["code"], "needs_confirmation")
-        self.assertIn("07:00-08:30 알고리즘 과제", asked["error"]["message"])
+        self.assertIn("07:00-08:30 Algorithms homework", asked["error"]["message"])
         self.assertIn("09:00-11:00 CSC303 (Kept", asked["error"]["message"])
         self.assertTrue(all(c[2].get("dryRun") for c in self.mock.planner_calls), "nothing written before the answer")
         done = self.planner(**args, replace=True, confirmed_by_user=True)
@@ -162,9 +162,9 @@ class ToolTest(unittest.TestCase):
         self.assertIn("Removed by the replace", done["display"])
         self.assertIn("Still overlapping:\n  09:00-11:00 CSC303", done["display"])
         # no overlap: written at once; all-day: no preview
-        self.assertTrue(self.planner(action="event_add", title="치과", date="2026-11-24", start="15:00", end="16:00", category="personal")["ok"])
+        self.assertTrue(self.planner(action="event_add", title="Dentist", date="2026-11-24", start="15:00", end="16:00", category="personal")["ok"])
         n = len(self.mock.planner_calls)
-        self.assertTrue(self.planner(action="event_add", title="시험(이날): X", date="2026-11-23", all_day=True, category="class")["ok"])
+        self.assertTrue(self.planner(action="event_add", title="Exam (this day): X", date="2026-11-23", all_day=True, category="class")["ok"])
         self.assertEqual(len(self.mock.planner_calls), n + 1)
         # a plan block on top of something: asked, and pointed to replace
         blk = self.planner(action="block_add", date="2026-11-23", start="09:30", end="10:00", title="x")
@@ -196,11 +196,11 @@ class ToolTest(unittest.TestCase):
                                          session_id="s9", turn_id="t1")["action"], "block")
 
     def test_planner_proposals(self):
-        made = self.planner(action="proposal_create", title="루틴 시안 A", items=[
-            {"title": "헬스", "date": "2026-11-23", "start": "07:00", "end": "08:00", "category": "routine",
+        made = self.planner(action="proposal_create", title="Routine draft A", items=[
+            {"title": "Workout", "date": "2026-11-23", "start": "07:00", "end": "08:00", "category": "routine",
              "repeat": "weekly", "repeat_days": ["MO", "WE", "FR"], "interval": 1}])
         self.assertTrue(made["ok"])
-        self.assertIn("A-1 [routine] 헬스 · 매주 월·수·금 07:00–08:00", made["display"])
+        self.assertIn("A-1 [routine] Workout · Mon, Wed, Fri weekly 07:00–08:00", made["display"])
         self.assertEqual(self.mock.planner_calls[-1][2]["items"][0]["repeatDays"], ["MO", "WE", "FR"], "snake_case is renamed for the planner")
         for bad in ([{"title": "x", "date": "2026-11-23", "start": "07:00", "end": "08:00", "category": "routine", "colour": "red"}],
                     [{"title": "x", "date": "2026-11-23", "category": "routine"}],
@@ -244,7 +244,7 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(json.loads(spec["handler"]({"action": "nope"}))["error"]["code"], "usage_error")
 
     def test_submit_passes_the_instruction_verbatim_without_a_shell_or_file(self):
-        text = 'Create index.html; $(rm -rf /) `id` "q" \'s\'\n한국어'
+        text = 'Create index.html; $(rm -rf /) `id` "q" \'s\'\nnaïve café ✓'
         out = self.tool(action="submit", agent="codex", project_id="sandbox", instruction=text)
         self.assertTrue(out["ok"], out)
         self.assertEqual(out["task"]["agent"], "codex")

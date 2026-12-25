@@ -120,7 +120,7 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (proposal_id, n)
   );
   `,
-  // 4: one all-day "시험(이날): ..." marker per exam/quiz event (2026-11-25).
+  // 4: one all-day "Exam (this day): ..." marker per exam/quiz event (2026-11-25).
   `
   CREATE TABLE exam_markers (
     source_event_id TEXT PRIMARY KEY,          -- the timed exam/quiz event in the Kelly calendar
@@ -161,8 +161,8 @@ const MIGRATIONS: string[] = [
   CREATE INDEX reports_date ON reports(date);
   CREATE INDEX reports_item ON reports(item_id);
   `,
-  // 6: exact-time messages (2026-11-26 incident: "도착할 시간에 알림 보내줘" became a 5-minute calendar event whose
-  //    reminder came 5 minutes early and could be bundled). One Discord message at the exact time, sent once
+  // 6: exact-time messages (a "remind me when I arrive" kept as a 5-minute calendar event gets its
+  //    reminder 5 minutes early, and it can be bundled). One Discord message at the exact time, sent once
   //    (notify_key), never deleted: cancelled / sent / failed rows stay as the record.
   `
   CREATE TABLE alarms (

@@ -2,7 +2,8 @@ import { knowledge, KnowledgeError } from '@/lib/knowledge';
 import { aliasesFromInput, knowledgeHref, parseSelection, safeReturn } from '@/lib/knowledge-graph';
 import type { Dict } from '@/i18n';
 import { backendMessage } from '@/components/ui';
-import { authorizePost, back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { authorizePost, back } from '@/lib/routes';
 import { audit } from '@/lib/server';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -34,7 +35,7 @@ function returnWith(returnTo: string, sel: ReturnType<typeof parseSelection>): s
  * things, needs a reason for each, logs them and never deletes for good.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ action: string[] }> }) {
-  const t = await routeT();
+  const t = en;
   const x = t.kg.flash;
   const parts = (await params).action;
   const form = await req.formData();

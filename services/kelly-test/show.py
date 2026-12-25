@@ -9,15 +9,15 @@ for name in sys.argv[1:]:
     print(f"\n===== {name} {r['title']} -> {r['verdict']} | {', '.join(r['models'])} | calls {len(r['usage'])}")
     for t in r["turns"]:
         if t["e"] == "start":
-            print(f"\n주인: {t['text']}")
+            print(f"\nOwner: {t['text']}")
         elif t["e"] == "tool":
             print(f"  [{t['status']}{' ' + str(t.get('why')) if t.get('why') else ''}] {t['name'].replace('personal_ai_', '')} {t.get('action')} {json.dumps(t['args'], ensure_ascii=False)[:420]}")
             if t["status"] != "read":
                 print("      ", " / ".join((t.get("message") or t.get("display") or "").splitlines())[:500])
             for c in t.get("changes") or []:
-                print("       변경:", c)
+                print("       changed:", c)
         else:
             print(f"Kelly: {t['answer']}")
     for a in r["answers"]:
         if a["asked"]:
-            print("  버튼 질문:", json.dumps(a["asked"], ensure_ascii=False))
+            print("  question with buttons:", json.dumps(a["asked"], ensure_ascii=False))

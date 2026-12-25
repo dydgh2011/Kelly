@@ -1,7 +1,8 @@
 import { controller, ControllerError } from '@/lib/controller';
 import { changedSettings, parseSettingsForm, PROJECT_ID } from '@/lib/project-settings';
 import { backendMessage } from '@/components/ui';
-import { authorizePost, back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { authorizePost, back } from '@/lib/routes';
 import { audit } from '@/lib/server';
 
 /**
@@ -16,7 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const form = await req.formData();
   const session = await authorizePost(req, form, page);
   if (session instanceof Response) return session;
-  const t = await routeT();
+  const t = en;
   if (!valid) return back('/projects', { kind: 'error', text: t.flash.invalidProjectId }, 'input');
 
   const parsed = parseSettingsForm(form, t);

@@ -9,12 +9,13 @@ import { decidable, reviewWarnings, testsOf } from '@/lib/review';
 import type { DiffResponse, PublicationStatus } from '@/lib/types';
 import { AutoRefresh } from '@/components/client';
 import { PublicationPanel } from '@/components/PublicationPanel';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ReviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.review;
   if (!UUID.test(id)) notFound();
   let d: DiffResponse | null = null;

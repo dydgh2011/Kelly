@@ -75,7 +75,7 @@ for (const step of steps) {
   console.log(`# ${step}`);
   if (step === 'state') {
     show(await status());
-    console.log(`  page: missing-tests banner=${p.text.includes('게시 불가 — 이 커밋에 연결된 테스트 실행 결과가 없습니다.')} runTests=${p.text.includes('>Run tests<')} dryRun=${p.text.includes('Validate / Dry-run')} authorize=${p.text.includes('Authorize publishing…')} publishDisabled=${p.text.includes('Publish (disabled in Phase E-2B)')}`);
+    console.log(`  page: missing-tests banner=${p.text.includes('No test run for this commit yet (isolated test runner).')} runTests=${p.text.includes('>Run tests<')} dryRun=${p.text.includes('Validate / Dry-run')} authorize=${p.text.includes('Authorize publishing…')} publishDisabled=${p.text.includes('Publish (disabled in Phase E-2B)')}`);
   } else if (step === 'tests') {
     const r = await req(`/api/reviews/${taskId}/tests`, { csrf, headSha: head });
     console.log(`  request -> ${flash(r.location)}`);

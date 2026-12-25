@@ -132,7 +132,7 @@ export function forbiddenMatcher(patterns: string[]): (path: string) => boolean 
 // ---- commit style ---------------------------------------------------------------------
 
 const CONVENTIONAL = /^(feat|fix|docs|chore|refactor|test|tests|style|perf|build|ci|revert)(\([^)]{1,40}\))?!?: ?(.*)$/i;
-const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+const HANGUL = /\p{Script=Hangul}/u;
 const LATIN = /[A-Za-z]/;
 
 /**

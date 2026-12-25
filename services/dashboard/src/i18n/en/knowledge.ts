@@ -1,19 +1,17 @@
-import type { Dict } from '../ko';
-
-export const kg: Dict['kg'] = {
+export const kg = {
   title: 'Knowledge',
   viewAria: 'View',
   factsAsDots: 'Facts as dots',
   includeArchived: 'Include archived',
   storeWhat: 'Knowledge store',
-  counts: (pages, links, together) => `${pages} pages · ${links} links · ${together} done together`,
-  factCount: (facts) => ` · ${facts} facts`,
+  counts: (pages: string, links: number, together: number) => `${pages} pages · ${links} links · ${together} done together`,
+  factCount: (facts: string) => ` · ${facts} facts`,
   legendAria: 'Legend',
   fact: 'Fact',
   directLink: 'Link you made',
   together: 'Appear in the same activity',
   selectedWhat: 'Selected item',
-  listView: (n) => `Show as a list (${n} pages)`,
+  listView: (n: number) => `Show as a list (${n} pages)`,
   page: 'Page',
   type: 'Type',
   facts: 'Facts',
@@ -25,8 +23,8 @@ export const kg: Dict['kg'] = {
   reason: 'Reason (kept in the log)',
   reasonPlaceholder: 'e.g. score was wrong',
   archivedSuffix: ' · archived',
-  aliases: (list) => `Other names: ${list}`,
-  factsN: (n) => `Facts ${n}`,
+  aliases: (list: string) => `Other names: ${list}`,
+  factsN: (n: number) => `Facts ${n}`,
   none: 'None',
   removeReason: 'Reason for removing',
   removeReasonAria: 'Reason for removing the link',
@@ -50,7 +48,7 @@ export const kg: Dict['kg'] = {
   statusOld: 'old version',
   date: 'Date',
   source: 'Source',
-  raw: (id) => `raw ${id}…`,
+  raw: (id: string) => `raw ${id}…`,
   createdBy: 'Created by',
   updated: 'Changed',
   oldVersion: 'This is an old version and cannot be changed.',
@@ -63,15 +61,15 @@ export const kg: Dict['kg'] = {
   graphLabel: 'Knowledge graph: dots are pages and facts, lines are links. The list below shows the same content.',
   pageTypes: {
     me: 'Me', course: 'Course', topic: 'Topic', goal: 'Goal', project: 'Project', person: 'Person', habit: 'Habit', place: 'Place', org: 'Organization', other: 'Other',
-  },
+  } as Record<string, string>,
   factKinds: {
     score: 'Score', mistake: 'Mistake', exam: 'Exam', deadline: 'Deadline', grading: 'Grading', resource: 'Resource', habit: 'Habit', preference: 'Preference', other: 'Other',
-  },
+  } as Record<string, string>,
   flash: {
-    conflict: (m) => `Already exists or overlaps: ${m}`,
-    notFound: (m) => `Not found: ${m}`,
+    conflict: (m: string) => `Already exists or overlaps: ${m}`,
+    notFound: (m: string) => `Not found: ${m}`,
     forbidden: 'The knowledge store does not allow this action.',
-    badInput: (m) => `Invalid input: ${m}`,
+    badInput: (m: string) => `Invalid input: ${m}`,
     unexpected: 'Unexpected error',
     notConfigured: 'Knowledge key is not configured (secrets/knowledge-dashboard.key, compose.knowledge.yaml)',
     needReason: 'A reason is required to save.',
@@ -90,8 +88,8 @@ export const kg: Dict['kg'] = {
   },
 };
 
-export const graphUi: Dict['graphUi'] = {
+export const graphUi = {
   search: 'Search',
-  found: (n) => `${n} found`,
+  found: (n: number) => `${n} found`,
   fit: 'Fit all',
 };

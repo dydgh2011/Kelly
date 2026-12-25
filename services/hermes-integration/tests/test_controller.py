@@ -131,16 +131,16 @@ class MockController:
                     return self._send(409, {"message": f"Task is already {task['status']} and cannot be canceled"})
                 if parts[:1] == ["planner"]:
                     mock.planner_calls = getattr(mock, "planner_calls", []) + [(method, self.path, json.loads(raw) if raw else None)]
-                    day = {"date": "2026-11-23", "weekday": "월", "status": "draft", "pendingChanges": False,
+                    day = {"date": "2026-11-23", "weekday": "Mon", "status": "draft", "pendingChanges": False,
                            "blocks": [{"id": "11111111-1111-4111-8111-111111111111", "date": "2026-11-23", "start": "07:00",
-                                       "end": "08:30", "title": "알고리즘 과제", "todoId": None, "origin": "auto", "category": "study",
+                                       "end": "08:30", "title": "Algorithms homework", "todoId": None, "origin": "auto", "category": "study",
                                        "inCalendar": False, "pending": True}],
                            "events": [{"id": "lec1_20261123T140000Z", "seriesId": "lec1", "start": "09:00", "end": "11:00", "title": "CSC303",
                                        "allDay": False, "location": None, "category": "class", "deadline": False},
-                                      {"id": "dl1", "seriesId": None, "start": None, "end": None, "title": "마감: 보고서",
+                                      {"id": "dl1", "seriesId": None, "start": None, "end": None, "title": "Due: Report",
                                        "allDay": True, "location": None, "category": "deadline", "deadline": True}],
                            "unscheduled": [], "warnings": [], "calendarConnected": True}
-                    todo = {"id": "22222222-2222-4222-8222-222222222222", "title": "보고서", "notes": None, "kind": "task",
+                    todo = {"id": "22222222-2222-4222-8222-222222222222", "title": "Report", "notes": None, "kind": "task",
                             "priority": 2, "estimateMinutes": 90, "doneMinutes": 0, "deadline": "2026-11-30", "earliest": None,
                             "status": "open", "createdAt": "", "updatedAt": ""}
                     sub = parts[1:]
@@ -155,14 +155,14 @@ class MockController:
                         # like the planner: what is already on 2026-11-23 before 11:00 overlaps
                         overlaps = []
                         if body.get("date", "2026-11-23") == "2026-11-23" and body.get("start", "99:99") < "11:00":
-                            overlaps = [{"kind": "block", "id": day["blocks"][0]["id"], "title": "알고리즘 과제", "start": "07:00",
+                            overlaps = [{"kind": "block", "id": day["blocks"][0]["id"], "title": "Algorithms homework", "start": "07:00",
                                          "end": "08:30", "category": "study", "location": None, "repeating": False, "replaceable": True},
                                         {"kind": "event", "id": "lec1_20261123T140000Z", "title": "CSC303", "start": "09:00",
                                          "end": "11:00", "category": "class", "location": None, "repeating": True, "replaceable": False}]
                         replaced = [o for o in overlaps if o["replaceable"]] if body.get("replace") and not body.get("dryRun") else []
                         if sub == ["events"]:
-                            return self._send(200, {"event": {"id": "" if body.get("dryRun") else "evt123abc", "title": body.get("title", "치과"),
-                                                              "category": body.get("category", "personal"), "when": "11/24(화) 15:00–16:00",
+                            return self._send(200, {"event": {"id": "" if body.get("dryRun") else "evt123abc", "title": body.get("title", "Dentist"),
+                                                              "category": body.get("category", "personal"), "when": "Tue 11/24 15:00–16:00",
                                                               "overlaps": overlaps, "replaced": replaced}})
                         return self._send(200, {"event": {"id": sub[1], "scope": "this", "overlaps": overlaps, "replaced": replaced}})
                     if method == "POST" and sub[:1] == ["events"]:
@@ -172,15 +172,15 @@ class MockController:
                     if method == "POST" and sub == ["reference", "sync"]:
                         return self._send(200, {"calendars": [{"name": "Classes", "events": 26, "repeating": 26}], "from": "2025-11-22", "to": "2027-11-22"})
                     if method == "POST" and sub == ["reference", "search"]:
-                        return self._send(200, {"total": 1, "items": [{"calendar": "Rountine", "title": "Gym", "when": "매주 화·수·목 19:00–21:00",
+                        return self._send(200, {"total": 1, "items": [{"calendar": "Routine", "title": "Gym", "when": "Tue, Wed, Thu weekly 19:00–21:00",
                                                                        "repeats": True, "location": None, "hint": "routine"}]})
-                    proposal = {"code": "A", "title": "루틴 시안 A", "notes": None, "status": "draft", "warnings": [],
-                                "items": [{"n": 1, "title": "헬스", "category": "routine", "when": "매주 월·수·금 07:00–08:00",
+                    proposal = {"code": "A", "title": "Routine draft A", "notes": None, "status": "draft", "warnings": [],
+                                "items": [{"n": 1, "title": "Workout", "category": "routine", "when": "Mon, Wed, Fri weekly 07:00–08:00",
                                            "location": None, "applied": False}]}
                     if sub == ["proposals"]:
                         return self._send(200, {"proposal": proposal} if method == "POST" else {"proposals": []})
                     if sub[:1] == ["proposals"]:
-                        return self._send(200, {"proposal": {**proposal, "written": [{"n": 1, "title": "헬스"}]}})
+                        return self._send(200, {"proposal": {**proposal, "written": [{"n": 1, "title": "Workout"}]}})
                     if method == "POST" and sub[:1] == ["blocks"]:
                         return self._send(200, {"block": day["blocks"][0]})
                     return self._send(404, {"message": "no planner route"})
@@ -260,7 +260,7 @@ class ControllerCliTest(unittest.TestCase):
     # ---- submit ------------------------------------------------------------------------
 
     def test_submit_reads_instruction_from_file_and_reports_the_task(self):
-        text = 'Create index.html; $(rm -rf /) `whoami` "quotes" \'single\' && echo pwned\n한국어 지시'
+        text = 'Create index.html; $(rm -rf /) `whoami` "quotes" \'single\' && echo pwned\nnaïve café ✓'
         self.instruction.write_text(text, encoding="utf-8")
         code, out = self.run_cli("submit", "--agent", "claude", "--project", "sandbox", "--instruction-file", str(self.instruction))
         self.assertEqual(code, 0, out)

@@ -5,7 +5,7 @@ import { since } from '@/lib/diff';
 import { learning } from '@/lib/learning';
 import { IDEA_PRIORITIES, IDEA_STATES, type Domain, type Idea } from '@/lib/learning-types';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 /** Idea Inbox: capture, tag, search, edit, archive. Ideas never enter a roadmap or schedule on their own. */
 export default async function IdeasPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.learnIdeas;
   const prio = (p: string) => t.learnOverview.priorities[p] ?? p;
   const q = one(sp.q)?.slice(0, 100);

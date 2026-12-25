@@ -7,7 +7,7 @@ import { learning, LearningError } from '@/lib/learning';
 import { ASSIGNMENT_KINDS, type Assignment } from '@/lib/learning-types';
 import { LEARNING_UUID, statusView, submissionHref, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,8 @@ export default async function AssignmentPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: LearningSearchParams;
 }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.learnAssignments;
   if (!LEARNING_UUID.test(id)) notFound();
 

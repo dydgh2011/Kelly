@@ -1,4 +1,4 @@
-"""What the owner's English words say, read by code (the schedule is in English only, owner 2026-12-24)."""
+"""What the owner's words say, read by code."""
 import importlib.util
 import os
 import sys
@@ -69,10 +69,8 @@ class English(unittest.TestCase):
     def test_repeats(self):
         self.table(w.repeats, [("every Monday at 10", True), ("gym on Mondays at 6", True), ("gym Monday at 10", False), ("Mon and Wed 10-11 from Jan 11 to Apr 9", True), ("gym Mon, Wed, Fri next week", False)])
         self.table(w.weekdays_in, [("every Monday and Wednesday", ["MO", "WE"]), ("MWF 10-11", ["MO", "WE", "FR"]), ("TTh 2pm", ["TU", "TH"]), ("every weekday", ["MO", "TU", "WE", "TH", "FR"])])
-        self.table(w.bounded, [("every day next week at 9", True), ("from today to Wednesday every day at 9", True), ("every day at 9", False), ("every weekday next week", True), ("every Monday", False),
-                               ("오늘부터 수요일까지 매일 아침 9시", True)])
-        self.table(lambda t: [str(d)[5:] for d in w.series_dates(t, SUN)], [("every Monday and Wednesday at 10 from Jan 11 to Apr 9", ["01-11", "04-09"]), ("every Tuesday until Jan 26", ["01-26"]),
-                                                                           ("매주 월요일 수요일 10시, 1월 11일부터 4월 9일까지", ["01-11", "04-09"])])
+        self.table(w.bounded, [("every day next week at 9", True), ("from today to Wednesday every day at 9", True), ("every day at 9", False), ("every weekday next week", True), ("every Monday", False)])
+        self.table(lambda t: [str(d)[5:] for d in w.series_dates(t, SUN)], [("every Monday and Wednesday at 10 from Jan 11 to Apr 9", ["01-11", "04-09"]), ("every Tuesday until Jan 26", ["01-26"])])
 
     def test_answers(self):
         self.table(w.number_in, [("2", 2), ("option 2", 2), ("the second one", 2), ("first", 1), ("yes", None), ("#3", 3)])
@@ -153,8 +151,8 @@ class RealMistakes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HERMES_HOME": home}):
             self.assertEqual(w._own_spellings(), ())
             (Path(home) / "personal-ai").mkdir()
-            (Path(home) / "personal-ai" / "spellings.json").write_text('[["Northgate", "노스게이트"]]', encoding="utf-8")
-            self.assertEqual(w._own_spellings(), (("northgate", "노스게이트"),))
+            (Path(home) / "personal-ai" / "spellings.json").write_text('[["Northgate", "north campus"]]', encoding="utf-8")
+            self.assertEqual(w._own_spellings(), (("northgate", "north campus"),))
 
 
 if __name__ == "__main__":

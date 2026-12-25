@@ -5,12 +5,13 @@ import { learning } from '@/lib/learning';
 import { EVALUATION_STATUSES } from '@/lib/learning-types';
 import { statusView, submissionHref, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EvaluationsPage({ searchParams }: { searchParams: LearningSearchParams }) {
-  const [sp, , t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.learnEvaluations;
   const status = EVALUATION_STATUSES.find((state) => state === sp.status);
 

@@ -63,7 +63,7 @@ class CourseSites:
                              if line.startswith("+") and not line.startswith("+++")]
                     items.append(Item("course_site", f"{course}:{page}:{digest}", "page_change",
                                       f"{course} '{page}' page updated", url, "",
-                                      "\n".join(added) or "(줄이 지워지기만 했어요)", course, {"added_lines": len(added)}))
+                                      "\n".join(added) or "(lines were only removed)", course, {"added_lines": len(added)}))
                 snapshots[url] = text
         return items
 

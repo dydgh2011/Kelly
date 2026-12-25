@@ -61,7 +61,7 @@ ACTIONS = ("submit", "status", "result", "wait", "list", "cancel", "projects", "
 _COMMAND_FOR = {"system_status": "system-status", "set_default": "defaults-set"}
 
 # Worker logins get a tool of their own: a distinct name is easy for the model to find when the user says
-# "codex 로그인 다시 해줘" (with logins hidden inside personal_ai_task, a weak model picked a generic
+# "log codex in again" (with logins hidden inside personal_ai_task, a weak model picked a generic
 # connections tool and told the user only an administrator could log in).
 LOGIN_TOOL_NAME = "personal_ai_worker_login"
 LOGIN_ACTIONS = ("start", "code", "status")
@@ -81,7 +81,7 @@ SCHEMA: dict[str, Any] = {
         "personal_ai_worker_login tool. Workers cannot see files the user attached in chat: read those with "
         "personal_ai_document, never by submitting a task. "
         "Model and effort: every worker has a default (defaults: show them). Pass model/effort on submit ONLY when "
-        "the user asked for them for this task (e.g. 'opus로', 'effort high로'); otherwise leave them out and the "
+        "the user asked for them for this task (e.g. 'use opus', 'with high effort'); otherwise leave them out and the "
         "default is used. set_default (needs agent, model and/or effort, confirmed_by_user) changes the default for "
         "new tasks: only when the user explicitly asks to change the default, after telling them exactly what will "
         "change; 'cli-default' goes back to the CLI's own default. Never pick a model or effort yourself."
@@ -123,8 +123,8 @@ LOGIN_SCHEMA: dict[str, Any] = {
     "name": LOGIN_TOOL_NAME,
     "description": (
         "Log the Claude Code or Codex worker back in. Use this tool (not manage_connections or any other tool) "
-        "whenever the user talks about a worker login, e.g. 'codex 로그인 다시 시도해줘', 'claude 로그인 코드: ...', "
-        "'로그인 상태 알려줘'. Hermes CAN do this; it is not an administrator-only job. "
+        "whenever the user talks about a worker login, e.g. 'try the codex login again', 'claude login code: ...', "
+        "'what is the login status'. Hermes CAN do this; it is not an administrator-only job. "
         "start (needs agent): the worker starts a new login and the system posts the login link to Discord within "
         "about a minute; tell the user to open it. code (needs agent and code): pass on the code the user got after "
         "signing in at the Claude link, copied exactly. status: login state of both workers. Codex needs no code "
@@ -201,11 +201,11 @@ PLANNER_SCHEMA: dict[str, Any] = {
         "travel and repeating events are never removed). After a replace, tell the user what was removed and offer to "
         "move it. To put something in place of existing items use replace, never add a second copy (no extra block). "
         "CONSENT (code checks the owner's words): when the owner's current message tells you to change the schedule "
-        "('바꿔줘', '옮겨줘', '수정해줘', '맞춰줘', '적용해줘', '넣어줘', '늦춰줘' ...), do it in this turn - call with "
+        "('move it', 'change it', 'put it at 5', 'adjust it', 'apply it', 'push it back' ...), do it in this turn - call with "
         "confirmed_by_user=true where the action needs it - and report briefly what changed. Deleting, replacing, "
         "confirming whole days, applying proposals and silencing reminders pass in the same turn only when the owner's "
-        "words say so (지워/삭제/빼, 대체, 확정/적용, 알림 꺼); otherwise show the change, ask, end your turn, and after "
-        "the owner answers (응 / 그래 / 바꿔줘) call again with the same arguments and confirmed_by_user=true. "
+        "words say so (remove/delete/cancel, replace, confirm/apply, turn reminders off); otherwise show the change, ask, end your turn, and after "
+        "the owner answers (yes / go ahead / change it) call again with the same arguments and confirmed_by_user=true. "
         "The user's old calendars are reference only, never copied as they are: "
         "calendars, reference_sync, reference_search (text, calendar_name, date/until, repeating). To set up the "
         "schedule, make proposals (drafts of fixed events) the user picks from: proposal_create (title, items), "
@@ -213,7 +213,7 @@ PLANNER_SCHEMA: dict[str, Any] = {
         "remove_items), proposal_apply (proposal, item_numbers?, confirmed_by_user), proposal_discard. "
         "agenda (days?, default 30): every upcoming exam, exam-day marker, deadline and overdue todo across all courses; "
         "use it for 'when is my first final / what is due'. todo_schedule (todo_id, date, start, end, confirmed_by_user): "
-        "the owner gave a time for a todo ('넣어줘'): shows the change first, then writes just that block to the calendar. "
+        "the owner gave a time for a todo ('put it in at 2'): shows the change first, then writes just that block to the calendar. "
         "report (block_id or event_id from day, or title+date; report_status done|partial|skipped|late, actual_start?, "
         "actual_end?, minutes?, percent?, notes = the owner's reason, corrects_report_id? to correct): record what really "
         "happened when the owner tells you; then only OFFER calendar changes. pace (days?): actual/planned ratio by course "
@@ -223,27 +223,27 @@ PLANNER_SCHEMA: dict[str, Any] = {
         "status / settings_update / changes (change log) / calendar_connect. Show `display` when present. Never claim "
         "something is in the calendar before the call succeeded. "
         "TIMES (code checks this): use only a time the owner wrote or one code returned. When the owner describes a "
-        "time ('집에 도착하면', '수업 끝나고', '나가기 10분 전', '30분 뒤'), call resolve_time (date, anchor arrive_home|"
+        "time ('when I get home', 'after class', '10 minutes before I leave', 'in 30 minutes'), call resolve_time (date, anchor arrive_home|"
         "leave_home|after|before|now, anchor_event = words of the event title, anchor_offset = minutes, e.g. -10) or "
         "pass the same anchor to event_add (+ minutes = length) / remind_at; never offer invented times in clarify. "
         "remind_at (date, time or anchor, text = the owner's words): ONE Discord message at exactly that time - use it "
-        "for '…에 알림 보내줘 / 알려줘'; it is not a calendar event (a short event's reminder comes early and is "
+        "for 'remind me / notify me at …'; it is not a calendar event (a short event's reminder comes early and is "
         "bundled). remind_list (status pending|all), remind_cancel (alarm_id, confirmed_by_user). "
         "OVERLAP answers (code checks this): the overlap question lists 1 keep both / 2 replace / 3 another time; after the "
-        "owner answers, call again with confirmed_by_user=true, adding replace=true only for 2 / 대체. "
+        "owner answers, call again with confirmed_by_user=true, adding replace=true only for 2 / replace. "
         "restore (change_id of a removal, shown after a replace or by changes; confirmed_by_user after the preview): "
         "puts a removed event or plan block back exactly as it was. "
         "REALITY CHANGED - one call, code moves what follows so nothing overlaps (fixed items: classes, exams, repeating "
         "events never move; nothing goes past sleepStart; things already over stay; each call is one batch, undoable): "
         "item_update (item_id = ANY id from day: block_id or event_id; minutes = new length, extend_minutes = longer by, "
         "shift_minutes = later by, or start/end; date to move to another day; title/notes/location/category) - use it for "
-        "'이게 50분 걸려', '30분 늦게 끝났어', '이거 10분 뒤로'; reflow (date + at HH:MM + extend_minutes: 'from 15:00 "
+        "'this takes 50 minutes', 'it ended 30 minutes late', 'push this 10 minutes'; reflow (date + at HH:MM + extend_minutes: 'from 15:00 "
         "everything is 20 minutes late'); retime_matching (words = title words the owner used, minutes and/or start, "
-        "date..until, default the next 30 days: '내 점심시간은 30분이야, 적용해줘'); travel_set (from_place, to_place in the "
+        "date..until, default the next 30 days: 'my lunch is 30 minutes, apply it'); travel_set (from_place, to_place in the "
         "owner's words, minutes; apply=true also changes the travel events of the next 30 days and what follows them: "
-        "'Northgate에서 Lakeside 50분 걸려, 이후 일정도 맞춰줘'); travel_apply (from_place, to_place: set the travel events to "
+        "'Northgate to Lakeside takes 50 minutes, fix what comes after too'); travel_apply (from_place, to_place: set the travel events to "
         "the stored time); undo (no arguments = your latest change and its whole batch; or batch / change_id): "
-        "'되돌려줘'. Prefer minutes the owner said over computing times yourself. preview=true shows the same list "
+        "'undo'. Prefer minutes the owner said over computing times yourself. preview=true shows the same list "
         "without writing. Never ask the owner for ids."
     ),
     "parameters": {
@@ -329,14 +329,14 @@ PLANNER_SCHEMA: dict[str, Any] = {
             "confirmed_by_user": {"type": "boolean", "description": "true only when the user explicitly agreed to this "
                                   "exact change in the conversation (confirm, deadline change, dropping a todo, an overlap)."},
             "replace": {"type": "boolean", "description": "event_add/event_update: the user said the new time replaces what "
-                        "is there (answer 2 / 대체); removes overlapping plan blocks and one-off events (never classes, exams, "
+                        "is there (answer 2 / replace); removes overlapping plan blocks and one-off events (never classes, exams, "
                         "travel, repeating events). Needs confirmed_by_user. Code blocks it when the owner's answer says "
-                        "keep both (1 / 중복 / 둘 다) or another time (3)."},
+                        "keep both (1) or another time (3)."},
             "anchor": {"type": "string", "enum": list(planner_client.ANCHORS),
                        "description": "resolve_time / event_add / remind_at: compute the time from the calendar instead of "
                                       "a start/time: arrive_home (end of the travel home), leave_home, after / before "
                                       "(end / start of anchor_event, or of the next item), now (today)."},
-            "anchor_event": {"type": "string", "description": "anchor after/before: words of the event title (e.g. STA301, 운동)."},
+            "anchor_event": {"type": "string", "description": "anchor after/before: words of the event title (e.g. STA301, gym)."},
             "anchor_offset": {"type": "integer", "minimum": -720, "maximum": 720,
                               "description": "Minutes added to the anchor time (-10 = 10 minutes before, 30 = 30 minutes after)."},
             "time": {"type": "string", "description": "remind_at: HH:MM the owner gave (or use anchor)."},
@@ -352,7 +352,7 @@ PLANNER_SCHEMA: dict[str, Any] = {
                               "description": "item_update / reflow: the item starts and ends this many minutes later."},
             "at": {"type": "string", "description": "reflow: HH:MM from which everything is extend_minutes later."},
             "words": {"type": "array", "items": {"type": "string"},
-                      "description": "retime_matching: words of the titles, as the owner said them (e.g. ['점심'])."},
+                      "description": "retime_matching: words of the titles, as the owner said them (e.g. ['lunch'])."},
             "from_place": {"type": "string", "description": "travel_set / travel_apply: where the trip starts, in the owner's words."},
             "to_place": {"type": "string", "description": "travel_set / travel_apply: where the trip ends, in the owner's words."},
             "apply": {"type": "boolean", "description": "travel_set: also change the travel events of the next days and what follows them."},

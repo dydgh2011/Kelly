@@ -1,14 +1,17 @@
 /** Kelly record page (English). */
-import type { Dict } from '../ko';
+import type { CauseCode } from '@/lib/kelly';
 
-export const kelly: Dict['kelly'] = {
+/** What a cause is about: the action called, the item, the tool, and the reason code. */
+type CauseParts = Record<'action' | 'item' | 'tool' | 'why', string>;
+
+export const kelly = {
   title: 'Kelly record',
   intro: 'What Kelly really did for each message. The outcome comes from what the tools returned, not from what Kelly said.',
   missing: 'No records yet. They start with the next message Kelly answers. To bring in past conversations, run on the host: python services/hermes-integration/scripts/backfill_turns.py --write',
   unreadable: 'The record folder cannot be read.',
-  dir: (path) => `Folder: ${path}`,
-  skipped: (n) => `${n} record lines could not be read and are left out.`,
-  older: (day) => `Records older than ${day} are still in the files, but there are too many to show here.`,
+  dir: (path: string) => `Folder: ${path}`,
+  skipped: (n: number) => `${n} record lines could not be read and are left out.`,
+  older: (day: string) => `Records older than ${day} are still in the files, but there are too many to show here.`,
   show: { all: 'All', problems: 'Problems', changed: 'With changes' },
   filterAria: 'Choose what to show',
   onlyMine: 'Discord only',
@@ -16,7 +19,7 @@ export const kelly: Dict['kelly'] = {
   none: 'No records match.',
   newer: 'Newer',
   olderPage: 'Older',
-  pageOf: (page, pages) => `Page ${page} of ${pages}`,
+  pageOf: (page: number, pages: number) => `Page ${page} of ${pages}`,
   outcome: {
     opposite: 'Opposite of asked',
     mismatch: 'Said, not done',
@@ -46,20 +49,20 @@ export const kelly: Dict['kelly'] = {
   causeTitle: 'Why this happened',
   causeItem: 'that item',
   cause: {
-    opposite: (p) => `Kelly called “${p.action}” as “delete what overlaps and replace it” (replace: true). The owner had said to keep both, so the value was the wrong way round.`,
-    replaced: (p) => `Kelly called “${p.action}” as “delete what overlaps and replace it” (replace: true), so the overlapping event was deleted.`,
-    eventIdInBlockTool: (p) => `“${p.item}” is an event in the calendar, but Kelly called the tool for blocks of the planner draft (“${p.action}”). The id was right, the tool was not, so it was refused.`,
-    blockIdInEventTool: (p) => `“${p.item}” is a block of the planner draft, but Kelly called the tool for calendar events (“${p.action}”). The id was right, the tool was not, so it was refused.`,
-    notShown: (p) => `Kelly called “${p.action}” marked as approved by the owner. There was no record that this change had been shown to the owner first, so code blocked it.`,
-    sameCallAgain: (p) => `Kelly repeated the “${p.action}” call that had been blocked before, and it was blocked again for the same reason.`,
-    needsOk: (p) => `“${p.action}” needs the owner’s OK first and does not run before that.`,
-    other: (p) => `“${p.action}” did not go through. ${p.why}`,
-    nothingLeft: (p) => `The change Kelly tried (“${p.action}”) was already in place. Kelly tried no other change.`,
-    onlyElsewhere: (p) => `Something was saved elsewhere, but nothing changed in: ${p.tool}.`,
+    opposite: (p: CauseParts) => `Kelly called “${p.action}” as “delete what overlaps and replace it” (replace: true). The owner had said to keep both, so the value was the wrong way round.`,
+    replaced: (p: CauseParts) => `Kelly called “${p.action}” as “delete what overlaps and replace it” (replace: true), so the overlapping event was deleted.`,
+    eventIdInBlockTool: (p: CauseParts) => `“${p.item}” is an event in the calendar, but Kelly called the tool for blocks of the planner draft (“${p.action}”). The id was right, the tool was not, so it was refused.`,
+    blockIdInEventTool: (p: CauseParts) => `“${p.item}” is a block of the planner draft, but Kelly called the tool for calendar events (“${p.action}”). The id was right, the tool was not, so it was refused.`,
+    notShown: (p: CauseParts) => `Kelly called “${p.action}” marked as approved by the owner. There was no record that this change had been shown to the owner first, so code blocked it.`,
+    sameCallAgain: (p: CauseParts) => `Kelly repeated the “${p.action}” call that had been blocked before, and it was blocked again for the same reason.`,
+    needsOk: (p: CauseParts) => `“${p.action}” needs the owner’s OK first and does not run before that.`,
+    other: (p: CauseParts) => `“${p.action}” did not go through. ${p.why}`,
+    nothingLeft: (p: CauseParts) => `The change Kelly tried (“${p.action}”) was already in place. Kelly tried no other change.`,
+    onlyElsewhere: (p: CauseParts) => `Something was saved elsewhere, but nothing changed in: ${p.tool}.`,
     noTool: () => 'Kelly never called a tool that changes anything.',
     saidDone: () => 'Kelly still answered as if it was done.',
-  },
-  removed: (n) => `${n} removed`,
+  } as Record<CauseCode, (p: CauseParts) => string>,
+  removed: (n: number) => `${n} removed`,
   hiddenText: '(a login code, not shown)',
   noText: '(no text)',
   owner: 'Message',
@@ -73,7 +76,7 @@ export const kelly: Dict['kelly'] = {
   realNone: 'Nothing changed.',
   answer: 'Kelly’s answer',
   noAnswer: 'No answer was recorded.',
-  model: (name) => `Model ${name}`,
+  model: (name: string) => `Model ${name}`,
   status: {
     changed: 'Changed', unchanged: 'Already so', preview: 'Preview', needs_answer: 'Needs the owner',
     blocked: 'Blocked', failed: 'Failed', read: 'Looked up', unknown: 'Result lost',
@@ -82,14 +85,14 @@ export const kelly: Dict['kelly'] = {
     personal_ai_planner: 'Schedule', personal_ai_knowledge: 'Knowledge store', personal_ai_task: 'Coding task', personal_ai_school: 'School',
     personal_ai_document: 'Attachment', personal_ai_learning: 'Learning', personal_ai_worker_login: 'Worker login', clarify: 'Question to the owner',
     memory: 'Hermes memo',
-  },
+  } as Record<string, string>,
   actions: {
     event_add: 'Add event', event_update: 'Change event', event_remove: 'Delete event', block_add: 'Add plan block', block_update: 'Change plan block',
     block_remove: 'Delete plan block', todo_add: 'Add to-do', todo_update: 'Change to-do', todo_list: 'List to-dos', day: 'Show day', week: 'Show week',
     generate: 'Make plan', confirm: 'Confirm plan', settings_update: 'Change settings', reference_search: 'Search old calendars', calendars: 'List calendars',
     proposal_create: 'Draft proposal', proposal_apply: 'Apply proposal', remind_at: 'Set reminder', travel_set: 'Change travel time', undo: 'Undo',
     reflow: 'Shift schedule', fact_add: 'Save fact', page: 'Read page', search: 'Search',
-  },
+  } as Record<string, string>,
   why: {
     confirmation: 'This change was not first shown to the owner and confirmed.',
     consent: 'The owner’s words were not clearly an instruction to change the schedule.',
@@ -106,6 +109,6 @@ export const kelly: Dict['kelly'] = {
     conflict: 'The change is not possible in the current state.',
     not_found: 'There is no such item.',
     server_error: 'An error inside the service.',
-  },
-  whyOther: (code) => `Tool error (${code})`,
+  } as Record<string, string>,
+  whyOther: (code: string) => `Tool error (${code})`,
 };

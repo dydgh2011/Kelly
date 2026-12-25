@@ -394,8 +394,8 @@ export class Planner {
   }
 
   /**
-   * Kelly's (actor hermes) `places` and `travel` MERGE into the lists (2026-11-26: a one-item travel list from Kelly
-   * replaced the whole table and deleted 집↔Lakeside and 집↔Northgate): a place by name, a travel time by its pair (either
+   * Kelly's (actor hermes) `places` and `travel` MERGE into the lists (a one-item travel list must not
+   * replace the whole table and delete Home↔Lakeside and Home↔Northgate): a place by name, a travel time by its pair (either
    * direction), and every travel name must be a known place ("Northgate Main Campus" -> Northgate; unknown names
    * are refused with the known list). Operators (actor system) and undo replace the lists as given.
    */
@@ -455,7 +455,7 @@ export class Planner {
       ...todo,
       warnings: [
         `"${todo.title}" looks like an exam or quiz sitting. A sitting is an event, not a todo: add it with event_add ` +
-          '(category class, its real date and time) and keep only the preparation as a todo (e.g. "… 대비", with a deadline ' +
+          '(category class, its real date and time) and keep only the preparation as a todo (e.g. "… prep", with a deadline ' +
           'before the sitting). Tell the owner and ask whether to archive this todo.',
       ],
     };
@@ -559,7 +559,7 @@ export class Planner {
   }
 
   /**
-   * Records progress (minutes spent); marks the todo done only with `done` (2026-11-26: "2시간 했어" is not
+   * Records progress (minutes spent); marks the todo done only with `done` ("I did 2 hours" is not
    * "finished" even when it reaches the estimate; the display notes when the estimate is used up).
    */
   progressTodo(id: string, minutes: number | undefined, done: boolean, actor: Actor): Todo & { droppedBlocks?: DroppedBlock[] } {
@@ -747,7 +747,7 @@ export class Planner {
       this.leaveExamDays(examDays, actor);
     }
     const dates = candidates.filter((d) => !examDays.has(d));
-    // Redrafting today (e.g. "오늘 계획 다시 짜줘" at 15:00) only plans the rest of the day: blocks that
+    // Redrafting today (e.g. "plan today again" at 15:00) only plans the rest of the day: blocks that
     // already started stay as they were, and nothing new goes before now (2026-11-26).
     const clock = localParts(new Date(this.now()), this.timeZone);
     const fromTime = (d: string) => (d === clock.date ? clock.time : '00:00');
@@ -949,7 +949,7 @@ export class Planner {
 
   /**
    * Refuses a time that has passed (2026-11-26: an event went into a past date unnoticed). Grace: a start up to
-   * PAST_GRACE_MINUTES ago counts as now ("지금부터"). allowPast: the owner said on purpose it is in the past.
+   * PAST_GRACE_MINUTES ago counts as now ("from now"). allowPast: the owner said on purpose it is in the past.
    * A repeating event is refused only when the whole series is over.
    */
   private refusePast(timing: Timing, recurrence: string[] | null, allowPast: boolean, what: string) {
@@ -1382,12 +1382,12 @@ export class Planner {
     return t.date === s.date ? { kind: 'timed', date: s.date, start: s.time, end: t.time } : { kind: 'timed', date: s.date, start: s.time, end: t.time, endDate: t.date };
   }
 
-  // ---- "넣어줘": one todo at the owner's time, straight into the calendar ----------------------
+  // ---- "put it in": one todo at the owner's time, straight into the calendar ----------------------
 
   /**
    * Schedules an open todo at the time the owner gave and writes just that block to the calendar, linked to the
-   * todo (2026-11-26: "넣어줘" needed todo -> generate -> confirm of a whole day, and Kelly tried to confirm the wrong
-   * date). dryRun: nothing is written; the block and what it overlaps come back for the owner to see.
+   * todo, so that "put it in" needs no generate -> confirm of a whole day, where the wrong date could be
+   * confirmed. dryRun: nothing is written; the block and what it overlaps come back for the owner to see.
    */
   async scheduleTodo(id: string, body: Record<string, unknown>, actor: Actor): Promise<{ todo: Todo; block: Block | { date: string; start: string; end: string; title: string; category: Category }; overlaps: Overlap[]; dryRun?: true }> {
     only(body, ['date', 'start', 'end', 'dryRun', 'allowPast']);
@@ -1547,7 +1547,7 @@ export class Planner {
     return row;
   }
 
-  // ---- restore: put back what a remove / replace took out ("다시 넣을 수 있음") --------------------
+  // ---- restore: put back what a remove / replace took out ("it can be put back") --------------------
 
   /**
    * Re-inserts an event or plan block exactly as the change_log `remove` record `changeId` kept it (title, timing,
@@ -1631,8 +1631,8 @@ export class Planner {
 
   // ---- "reality changed": one sentence is enough (2026-11-26) ---------------------------------
   //
-  // "northgate에서 lakeside 돌아오는게 50분이 걸려 오늘 일정하고 이후 일정 수정해줘" took four messages and changed nothing
-  // (2026-11-26 18:57-19:00). Now code does the work: item_update takes any item id (event or plan block),
+  // "The trip back from Northgate takes 50 minutes, fix today and later days" must work in one message.
+  // Code does the work: item_update takes any item id (event or plan block),
   // reflow moves what follows so nothing overlaps (reflow.ts), retime changes every item with a word in its title,
   // travel_set / travel_apply change a travel time and the travel events that use it. Every change of one call shares
   // a batch id in change_log (before / after), and undo puts a change or a whole batch back.
@@ -1912,13 +1912,13 @@ export class Planner {
   }
 
   /**
-   * retime_matching ("내 점심시간은 30분이야, 적용해줘"): every not-yet-started item whose title has one of `words`
+   * retime_matching ("my lunch is 30 minutes, apply it"): every not-yet-started item whose title has one of `words`
    * between `from` and `to` (default today .. +30 days) gets the new length (minutes) and/or start; each day then
    * reflows. Fixed items (classes, exams, repeating ...) are listed as skipped.
    */
   async retimeMatching(body: Record<string, unknown>, actor: Actor): Promise<FlowView & { from: string; to: string; matched: number }> {
     only(body, ['words', 'from', 'to', 'minutes', 'start', 'reflow', 'dryRun', 'reason']);
-    if (!Array.isArray(body.words) || !body.words.length || body.words.length > 5) throw bad('words must list 1-5 words of the titles (e.g. ["점심"])');
+    if (!Array.isArray(body.words) || !body.words.length || body.words.length > 5) throw bad('words must list 1-5 words of the titles (e.g. ["lunch"])');
     const wordsList = body.words.map((w, i) => text(w, `words[${i + 1}]`, 40)!);
     if (body.minutes === undefined && body.start === undefined) throw bad('give minutes (the new length) and/or start');
     const minutes = body.minutes === undefined ? null : int(body.minutes, 'minutes', 5, 1440);
@@ -1971,7 +1971,7 @@ export class Planner {
     return { ...view, from, to, matched };
   }
 
-  /** The places a travel event goes between: its title ("이동 Northgate → Lakeside"), else where the owner was before it. */
+  /** The places a travel event goes between: its title ("Travel Northgate → Lakeside"), else where the owner was before it. */
   private travelPair(items: DayItem[], item: DayItem, s: Settings): { from: string | null; to: string | null } {
     const one = (t: string | null) => {
       if (!t) return null;
@@ -1981,7 +1981,7 @@ export class Planner {
     const to = one(travelDestination(item.title));
     let from = one(travelOrigin(item.title));
     if (!from) {
-      // "이동 → Northgate": from where the owner was last (the previous trip's destination or a located item), else home
+      // "Travel → Northgate": from where the owner was last (the previous trip's destination or a located item), else home
       const before = items.filter((i) => i.key !== item.key && i.end <= item.start).sort((a, b) => b.end - a.end);
       for (const i of before) {
         const p = i.travel ? one(travelDestination(i.title)) : one(i.location);
@@ -1990,13 +1990,13 @@ export class Planner {
           break;
         }
       }
-      from ??= s.homePlace || '집';
+      from ??= s.homePlace || 'Home';
     }
     return { from, to };
   }
 
   /**
-   * travel_apply: every travel event between two places (title "이동 A → B", or "이동 → B" after being at A) from
+   * travel_apply: every travel event between two places (title "Travel A → B", or "Travel → B" after being at A) from
    * `date` (default today) for `days` (default 30) gets the travel time (settings, or `minutes`), and each day reflows.
    * Today's trip may already be over: it is set to what it really took and what is still ahead moves.
    */
@@ -2361,7 +2361,7 @@ export class Planner {
 
   /**
    * Upcoming exams (exam events in the Kelly calendar, with their exam-day markers), deadlines of open todos and
-   * overdue todos for the next `days` days, sorted (2026-11-24: "첫 기말이 언제야" was answered from one course).
+   * overdue todos for the next `days` days, sorted ("when is my first final?" needs every course, not one).
    */
   async agenda(days = 30): Promise<{ from: string; to: string; calendarConnected: boolean; items: AgendaItem[] }> {
     int(days, 'days', 1, 180);
@@ -2620,7 +2620,7 @@ export class Planner {
     });
   }
 
-  /** A named draft set of fixed events (e.g. "루틴 시안 A: 아침형"). Nothing is in the calendar yet. */
+  /** A named draft set of fixed events (e.g. "Routine A: mornings"). Nothing is in the calendar yet. */
   createProposal(body: Record<string, unknown>, actor: Actor): ProposalView {
     only(body, ['title', 'notes', 'items']);
     const title = text(body.title, 'title', MAX_TITLE)!;
@@ -3057,28 +3057,28 @@ const MARKER_FORMAT = 'v3';
 const EXAM_MARKER_FORMAT = 'v2';
 const EXAM_MARKER_DAYS = 120;
 /** Exams and quizzes (titles in the Kelly calendar), not study sessions about them. */
-export const EXAM_TITLE = /final exam|midterm|term test|\btest\s*\d|\bquiz\b|\bexam\b|기말|중간고사|시험|퀴즈/i;
+export const EXAM_TITLE = /final exam|midterm|term test|\btest\s*\d|\bquiz\b|\bexam\b/i;
 /** Also a sitting when it is a todo title ("Art Technical Test"); not used for exam markers. */
 const SITTING_TITLE = /\btest\b|\bmidterm\b|\bquiz/i;
 /** Getting somewhere cannot be replaced by something else at that time. */
-const STUDY_TITLE = /대비|준비|공부|복습|오답|훑기|지난|기출|풀기|연습|정리|study|review|prep|practice|이동|도착|대기/i;
+const STUDY_TITLE = /study|review|revis|prep|practi[cs]e|\bpast\b|mistake|skim|solv|notes|summary|travel|commute|arriv|\bwait/i;
 
 /** A timed exam or quiz in the Kelly calendar (category class or task; never a plan block or a marker). */
 export function isExamEvent(e: CalendarEvent): boolean {
   if (e.allDay || e.plannerBlockId || e.deadlineTodoId || e.examSourceId || e.declined) return false;
   if (e.category !== null && e.category !== 'class' && e.category !== 'task') return false;
-  return EXAM_TITLE.test(e.summary) && !STUDY_TITLE.test(e.summary) && !/^(시험\(이날\)|Exam \(this day\))/.test(e.summary);
+  return EXAM_TITLE.test(e.summary) && !STUDY_TITLE.test(e.summary) && !/^Exam \(this day\)/.test(e.summary);
 }
 
 /** "STA301H5 Final Exam", 17:00, 20:00 -> "Exam (this day): STA301 final 17:00–20:00". */
 export function examMarkerTitle(summary: string, start: string, end: string): string {
   const code = /\b([A-Z]{3}\d{3})/.exec(summary)?.[1];
-  const quiz = /\bquiz\s*(\d+)|퀴즈\s*(\d+)/i.exec(summary);
+  const quiz = /\bquiz\s*(\d+)/i.exec(summary);
   const test = /\b(?:term\s*)?test\s*(\d+)/i.exec(summary);
-  const kind = /final|기말/i.test(summary) ? 'final'
-    : /midterm|중간/i.test(summary) ? 'midterm'
-    : quiz ? `quiz ${quiz[1] ?? quiz[2]}`
-    : /quiz|퀴즈/i.test(summary) ? 'quiz'
+  const kind = /final/i.test(summary) ? 'final'
+    : /midterm/i.test(summary) ? 'midterm'
+    : quiz ? `quiz ${quiz[1]}`
+    : /quiz/i.test(summary) ? 'quiz'
     : test ? `Test ${test[1]}`
     : 'exam';
   const what = code ? `${code} ${kind}` : summary.trim().slice(0, 80);
@@ -3118,7 +3118,7 @@ export function examDayTitle(events: CalendarEvent[], s: Pick<Settings, 'noDraft
   return events.find((e) => e.status !== 'cancelled' && isExamEvent(e) && titleHas(e.summary, s.noDraftExamWords))?.summary ?? null;
 }
 
-/** Course code in a title: "S3 · STA301 연속확률변수" -> STA301. */
+/** Course code in a title: "S3 · STA301 continuous variables" -> STA301. */
 export function courseOf(title: string): string | null {
   return /\b([A-Z]{3}\d{3})/.exec(title)?.[1] ?? null;
 }
@@ -3554,16 +3554,16 @@ function overlapWarnings(items: Array<{ n: number; title: string; spec: EventSpe
 /** Category suggested from the source calendar's name, then the title. */
 export function suggestCategory(calendar: string, title: string): Category {
   const c = calendar.toLowerCase();
-  if (/birth|생일|anniversar|기념/.test(c)) return 'birthday';
-  if (/class|lecture|course|수업|강의/.test(c)) return 'class';
+  if (/birth|anniversar/.test(c)) return 'birthday';
+  if (/class|lecture|course/.test(c)) return 'class';
   // r[ou]{1,3}n?tine also catches typos such as "Rountine".
-  if (/r[ou]{1,3}n?tine|루틴|habit|습관|workout|gym|운동/.test(c)) return 'routine';
-  if (/univ|school|uoft|학교|대학/.test(c)) return /lec|tut|lab|class|수업|강의|[a-z]{3}\d{3}/i.test(title) ? 'class' : 'study';
-  if (/study|공부/.test(c)) return 'study';
+  if (/r[ou]{1,3}n?tine|habit|workout|gym/.test(c)) return 'routine';
+  if (/univ|school|uoft/.test(c)) return /lec|tut|lab|class|[a-z]{3}\d{3}/i.test(title) ? 'class' : 'study';
+  if (/study/.test(c)) return 'study';
   const t = title.toLowerCase();
-  if (/birthday|생일/.test(t)) return 'birthday';
-  if (/\bgym\b|workout|exercise|운동|헬스|\bsleep\b|breakfast|lunch|dinner|shower|수면|아침|점심|저녁|샤워/.test(t)) return 'routine';
-  if (/\b[a-z]{3}\d{3}|lecture|tutorial|lab|수업|강의/.test(t)) return 'class';
+  if (/birthday/.test(t)) return 'birthday';
+  if (/\bgym\b|workout|exercise|\bsleep\b|breakfast|lunch|dinner|shower/.test(t)) return 'routine';
+  if (/\b[a-z]{3}\d{3}|lecture|tutorial|lab/.test(t)) return 'class';
   return 'personal';
 }
 
@@ -3656,7 +3656,7 @@ function lineOf(item: DayItem, m: FlowMove, day: string): ChangeLine {
 // ---- places and travel times named in the owner's words (2026-11-26) -------------------------------------------
 
 /**
- * The known place a name means: the place's own name, home words (집, home, homePlace), or a place whose name or
+ * The known place a name means: the place's own name, home words (home, homePlace), or a place whose name or
  * match word is in it ("Northgate Main Campus" -> Northgate, "Lakeside Campus" -> Lakeside). Several -> all of them.
  */
 export function placeMatches(name: string, s: Pick<Settings, 'homePlace' | 'places'>): string[] {
@@ -3664,13 +3664,13 @@ export function placeMatches(name: string, s: Pick<Settings, 'homePlace' | 'plac
   if (!n) return [];
   const exact = s.places.filter((p) => p.name.toLowerCase() === n).map((p) => p.name);
   if (exact.length) return exact;
-  if (namesPlace(name, homeWords(s))) return [s.homePlace || '집'];
+  if (namesPlace(name, homeWords(s))) return [s.homePlace || 'Home'];
   const hits = s.places.filter((p) => n.includes(p.name.toLowerCase()) || p.match.some((m) => m && n.includes(m.toLowerCase())));
   return [...new Set(hits.map((p) => p.name))];
 }
 
 export function knownPlaces(s: Pick<Settings, 'homePlace' | 'places'>): string[] {
-  return [...new Set([s.homePlace || '집', ...s.places.map((p) => p.name)])];
+  return [...new Set([s.homePlace || 'Home', ...s.places.map((p) => p.name)])];
 }
 
 /** One known place for `name`, or a 400 that lists the known places (never a new name made up by the model). */

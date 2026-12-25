@@ -27,14 +27,12 @@ const conflict = (message: string, extra: Record<string, unknown> = {}) => new K
 export type Actor = 'hermes' | 'system' | 'operator' | 'dashboard';
 
 export const PREFERENCES_SLUG = 'preferences';
-/** Default pages, in English; the Korean titles they had before 2026-11-26 become aliases on deploy. */
-const ME = { title: 'Me (owner)', oldTitle: '나 (owner)', aliases: ['나'] };
+/** Default pages. */
+const ME = { title: 'Me (owner)', aliases: ['owner'] };
 const PREFERENCES = {
   title: 'Preferences and feedback',
-  oldTitle: '취향과 피드백',
   summary: 'Preferences and feedback the owner gave the system. Always follow them, in every conversation and task.',
-  oldSummary: '주인이 시스템에 준 취향과 피드백. 모든 대화와 작업에서 항상 따른다.',
-  aliases: ['preferences', 'feedback', '취향과 피드백', '피드백', '취향', '선호'],
+  aliases: ['preferences', 'feedback'],
 };
 export const PAGE_TYPES = ['me', 'course', 'topic', 'goal', 'project', 'person', 'habit', 'place', 'org', 'other'] as const;
 export const ACTIVITY_KINDS = [
@@ -44,7 +42,7 @@ export const ACTIVITY_KINDS = [
 /**
  * What a fact records, so code picks facts by kind instead of matching words. Optional: null = untyped
  * (facts stored before kinds existed, or when nothing fits); readers fall back to their old rules for those.
- *   score       a test/quiz/assignment result (36/40 (90%), Term Test 2 13.5/25)
+ *   score       a test/quiz/assignment result (27/30 (90%), Term Test 2 16.5/25)
  *   mistake     a lost point, mistake or weak point (Test 1 4(b): wrong justification, 0/2.5)
  *   exam        an exam's date, time or place (Final exam 2026-12-16 09:00–12:00, Main Gym)
  *   deadline    a due date (A2 due 2026-11-28)
@@ -272,10 +270,9 @@ export class Knowledge {
       .run(this.iso(), actor, action, entity, entityId, JSON.stringify(detail));
   }
 
-  // Default pages. Stored text is English (2026-11-26: the owner learns in English, so Korean
-  // page names were unrecognisable); the Korean names stay as aliases so Korean questions still find them.
+  // Default pages.
   private ensureMe() {
-    if (this.db.prepare("SELECT 1 FROM pages WHERE slug = 'me'").get()) return this.englishDefault('me', ME.title, { from: ME.oldTitle });
+    if (this.db.prepare("SELECT 1 FROM pages WHERE slug = 'me'").get()) return;
     const ts = this.iso();
     const id = randomUUID();
     this.db
@@ -290,34 +287,13 @@ export class Knowledge {
    * followed everywhere, in every later session.
    */
   private ensurePreferences() {
-    if (this.db.prepare(`SELECT 1 FROM pages WHERE slug = '${PREFERENCES_SLUG}'`).get()) {
-      return this.englishDefault(PREFERENCES_SLUG, PREFERENCES.title, { from: PREFERENCES.oldTitle, summary: PREFERENCES.summary, oldSummary: PREFERENCES.oldSummary });
-    }
+    if (this.db.prepare(`SELECT 1 FROM pages WHERE slug = '${PREFERENCES_SLUG}'`).get()) return;
     const ts = this.iso();
     const id = randomUUID();
     this.db
       .prepare("INSERT INTO pages (id, slug, title, type, summary, aliases, created_at, updated_at) VALUES (?, ?, ?, 'other', ?, ?, ?, ?)")
       .run(id, PREFERENCES_SLUG, PREFERENCES.title, PREFERENCES.summary, JSON.stringify(PREFERENCES.aliases), ts, ts);
     this.indexPage(id);
-  }
-
-  /**
-   * Renames a default page created with the old Korean title, once, through savePage (same update path,
-   * change_log entry with before/after, actor "system"). The slug never changes; the old title is kept as an
-   * alias. Only the exact old default title (and summary) is replaced, so a name or summary the owner chose
-   * is left alone, and a second start finds nothing to do.
-   */
-  private englishDefault(slug: string, title: string, old: { from: string; summary?: string; oldSummary?: string }) {
-    const p = this.db.prepare('SELECT * FROM pages WHERE slug = ?').get(slug) as unknown as PageRow;
-    const change: Record<string, unknown> = {};
-    if (p.title === old.from) {
-      change.title = title;
-      const aliases = JSON.parse(p.aliases) as string[];
-      if (!aliases.includes(old.from)) change.aliases = [...aliases, old.from].slice(-20);
-    }
-    if (old.summary !== undefined && p.summary === old.oldSummary) change.summary = old.summary;
-    if (!Object.keys(change).length) return;
-    this.savePage({ page: slug, ...change, reason: 'Default page in English (2026-11-26); the old Korean title stays as an alias' }, 'system');
   }
 
   // ---- search index maintenance ----
@@ -922,7 +898,7 @@ export class Knowledge {
          FROM pages p WHERE p.archived = 0 ${type ? 'AND p.type = ?' : ''} ORDER BY p.type, p.title`,
       )
       .all(...(type ? [type] : [])) as Array<{ slug: string; title: string; type: string; summary: string; aliases: string; facts: number }>;
-    // aliases: a Korean question names an English page by its Korean alias (course brief matching).
+    // aliases: a question may name a page by its alias (course brief matching).
     return rows.map((r) => ({ slug: r.slug, title: r.title, type: r.type, summary: clip(r.summary, 140), aliases: JSON.parse(r.aliases) as string[], facts: r.facts }));
   }
 
@@ -1253,7 +1229,6 @@ export class Knowledge {
   }
 
   private saveReview(kind: ReviewKind, period: ReviewPeriod): boolean {
-    // English (2026-11-26). Reviews saved before keep their Korean title: originals never change.
     const label = kind === 'daily-review' ? 'Daily knowledge review' : 'Weekly knowledge review';
     const dates = period.from === period.to ? period.to : period.from + ' ~ ' + period.to;
     const result = this.addRaw({
@@ -1733,10 +1708,8 @@ export class Knowledge {
   }
 
   /**
-   * The other names of pages the question mentions: stored text is English (2026-11-26)
-   * while the owner may ask in Korean, and older text is Korean. A question naming a page by its title
-   * or any alias ("선형대수 시험 언제야") also searches its title and other aliases ("Linear Algebra",
-   * "MAT301"), so facts written under either name are found. Archived pages and "me" are left out.
+   * The other names of pages the question mentions. A question naming a page by its title or any alias
+   * ("when is the lin alg exam") also searches its title and other aliases ("Linear Algebra", "MAT301"), so facts written under either name are found. Archived pages and "me" are left out.
    */
   private otherNames(query: string): string[] {
     const pages = this.db.prepare("SELECT title, aliases FROM pages WHERE archived = 0 AND slug != 'me'").all() as Array<{ title: string; aliases: string }>;

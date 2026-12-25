@@ -6,7 +6,7 @@ import { errorText, Flash, Unavailable } from '@/components/ui';
 import { learning, LearningError } from '@/lib/learning';
 import { LEARNING_UUID, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,8 @@ export default async function RubricPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: LearningSearchParams;
 }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.learnRubrics;
   if (!LEARNING_UUID.test(id)) notFound();
 

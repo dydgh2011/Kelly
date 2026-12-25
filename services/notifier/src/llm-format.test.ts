@@ -5,7 +5,7 @@ import { formatLlm, parseLlm } from './llm-format.js';
 
 describe('llm events', () => {
   it('renders the three gateway events with fixed text', () => {
-    const sw = formatLlm(parseLlm({ kind: 'free_switch', pool: 'openai-shared-small', label: 'OpenAI 무료 (mini/nano)', used: 2_000_000, limit: 2_500_000, unit: 'tokens' }), '123456');
+    const sw = formatLlm(parseLlm({ kind: 'free_switch', pool: 'openai-shared-small', label: 'OpenAI free (mini/nano)', used: 2_000_000, limit: 2_500_000, unit: 'tokens' }), '123456');
     assert.match(sw, /2\.00M \/ 2\.50M/);
     assert.match(sw, /never moves to a paid one/);
     assert.doesNotMatch(sw, /<@/); // a switch is informational, no ping

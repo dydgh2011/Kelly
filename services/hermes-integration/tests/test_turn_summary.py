@@ -1,4 +1,4 @@
-"""Tests for the code-made change footer (change_summary.py, 2026-11-26).
+"""Tests for the code-made change footer (change_summary.py).
 
     python -m unittest discover -s services/hermes-integration/tests -v
 """
@@ -37,7 +37,7 @@ class SummaryTest(unittest.TestCase):
         sys.modules.pop("hermes_cli", None)
         sys.modules.pop("hermes_cli.plugins", None)
 
-    def turn(self, message="응"):
+    def turn(self, message="yes"):
         self.n += 1
         self.turn_id = f"s1:task:{self.n}"
         guard.pre_llm_call(session_id="s1", turn_id=self.turn_id, user_message=message)
@@ -54,67 +54,66 @@ class SummaryTest(unittest.TestCase):
                                        platform="discord")
 
     def test_lists_the_changes_that_succeeded(self):
-        self.turn("내일 치과 3시 넣어줘")
+        self.turn("add the dentist tomorrow at 3")
         self.call(PLANNER, {"ok": True, "display": "..."}, action="day", date="2026-11-27")
-        self.call(PLANNER, {"ok": True}, action="event_add", title="치과", date="2026-11-27", start="15:00", end="16:00",
+        self.call(PLANNER, {"ok": True}, action="event_add", title="Dentist", date="2026-11-27", start="15:00", end="16:00",
                   category="personal")
-        self.call("personal_ai_knowledge", {"ok": True}, action="fact_add", page="preferences", text="아침엔 공부 안 함")
-        self.call(PLANNER, {"ok": False, "error": {"code": "server_error"}}, action="todo_add", title="실패", estimate_minutes=30)
-        out = self.answer("내일 15:00 치과 일정을 넣었어요.")
-        self.assertTrue(out.startswith("내일 15:00 치과 일정을 넣었어요.\n\n🧾"))
-        self.assertIn("- planner event_add: 치과 2026-11-27 15:00 16:00", out)
-        self.assertIn("- knowledge store fact_add: preferences 아침엔 공부 안 함", out)
-        self.assertNotIn("실패", out)
+        self.call("personal_ai_knowledge", {"ok": True}, action="fact_add", page="preferences", text="No studying in the morning")
+        self.call(PLANNER, {"ok": False, "error": {"code": "server_error"}}, action="todo_add", title="Broken", estimate_minutes=30)
+        out = self.answer("I added the dentist tomorrow at 15:00.")
+        self.assertTrue(out.startswith("I added the dentist tomorrow at 15:00.\n\n🧾"))
+        self.assertIn("- planner event_add: Dentist 2026-11-27 15:00 16:00", out)
+        self.assertIn("- knowledge store fact_add: preferences No studying in the morning", out)
+        self.assertNotIn("Broken", out)
         self.assertNotIn(" day", out)
 
     def test_warns_when_the_answer_claims_a_change_that_did_not_happen(self):
-        self.turn("앞으로 시험날은 비워줘")
-        out = self.answer("반영했어. 앞으로 시험/퀴즈 날짜에는 다른 일정을 넣지 않을게.")
+        self.turn("keep exam days free from now on")
+        out = self.answer("I saved it. Nothing else goes on exam or quiz days.")
         self.assertTrue(out.endswith(cs.NOTHING))
         # a change that only asked for the OK, or was blocked, is named as not applied
         self.turn()
         self.call(PLANNER, {"ok": False, "error": {"code": "needs_confirmation", "message": "..."}},
                   action="event_remove", event_id="e1")
         self.call(PLANNER, {"ok": True}, action="event_remove", event_id="e2", confirmed_by_user=True)  # gate: not shown
-        out = self.answer("일정을 삭제했어요.")
+        out = self.answer("I removed the event.")
         self.assertIn(cs.NOTHING, out)
         self.assertIn("2 waiting for your OK or failed", out)
 
     def test_nothing_is_added_without_changes_or_claims(self):
         self.turn()
         self.call(PLANNER, {"ok": True}, action="week")
-        for text in ["이번 주 일정은 이래요.", "아직 추가하지 않았어요. 넣을까요?", "그 일정은 안 넣었어요.",
-                     "지난번에 추가했던 일정은 그대로예요.", "I have not added it yet.", "Should I add it?", ""]:
+        for text in ["This is your week.", "Not added yet. Shall I?", "That one is not on the calendar.",
+                     "The event you added last time is still there.", "I have not added it yet.", "Should I add it?", ""]:
             self.assertIsNone(self.answer(text), text)
 
     def test_builtin_memory_write_is_named_as_not_the_knowledge_store(self):
-        # 2026-11-26 live: "기억해 뒀어" after a Hermes memory add (USER.md), no knowledge fact
-        self.turn("나는 영어로 배워서 한국어 문서 이름은 잘 못 알아봐. 기억해 둬.")
+        # "I remembered that" after a Hermes memory add (USER.md), no knowledge fact
+        self.turn("I like short summaries, remember that.")
         self.call("memory", {"success": True, "message": "Entry added."}, action="add", target="user",
-                  content="User prefers to study from English materials")
-        out = self.answer("기억해 뒀어: 영어 자료 위주로 공부.")
+                  content="User likes short summaries")
+        out = self.answer("I remembered that: short summaries.")
         self.assertIn("🧾", out)
-        self.assertIn("- Hermes's own memo (not the knowledge store) add: User prefers to study from English materials", out)
+        self.assertIn("- Hermes's own memo (not the knowledge store) add: User likes short summaries", out)
         # without any write, the same claim gets the warning
         self.turn()
-        self.assertTrue(self.answer("기억해 뒀어.").endswith(cs.NOTHING))
+        self.assertTrue(self.answer("I remembered that.").endswith(cs.NOTHING))
         self.assertTrue(cs.claims_change("I remembered that."))
-        self.assertFalse(cs.claims_change("기억할게요?"))
+        self.assertFalse(cs.claims_change("Shall I remember it?"))
 
     def test_claim_patterns(self):
-        for text in ["반영했어", "추가했어요", "넣었어", "바꿨어요", "삭제했어", "저장했어요", "등록했습니다", "옮겼어",
-                     "넣어 뒀어", "잡아놨어", "추가 완료!", "반영됐어요", "I added it to your calendar", "Updated.",
-                     "I've saved that preference"]:
+        for text in ["I added it", "Added.", "Done, it is on your calendar", "I moved it", "I've removed the gym", "Saved.", "It's been updated",
+                     "All done!", "I put it at 3pm", "I added it to your calendar", "Updated.", "I've saved that preference"]:
             self.assertTrue(cs.claims_change(text), text)
-        for text in ["추가할까요?", "넣을게요", "안 넣었어", "못 바꿨어요", "추가했던 일", "I didn't add it", "not updated"]:
+        for text in ["Shall I add it?", "I'll add it", "I did not add it", "I couldn't change it", "the item you added before", "I didn't add it", "not updated"]:
             self.assertFalse(cs.claims_change(text), text)
 
     def test_never_shows_a_login_code_and_caps_the_list(self):
         self.turn()
         self.call("personal_ai_worker_login", {"ok": True}, action="code", agent="claude", code="SECRET-CODE-123")
         for i in range(12):
-            self.call(PLANNER, {"ok": True}, action="todo_add", title=f"할 일 {i}", estimate_minutes=30)
-        out = self.answer("넣었어요")
+            self.call(PLANNER, {"ok": True}, action="todo_add", title=f"Todo {i}", estimate_minutes=30)
+        out = self.answer("I added them")
         self.assertNotIn("SECRET-CODE-123", out)
         self.assertIn("- login code: claude", out)
         self.assertIn("and 5 more", out)
@@ -123,16 +122,16 @@ class SummaryTest(unittest.TestCase):
         self.turn()
         self.call(PLANNER, {"ok": True}, action="todo_add", title="A", estimate_minutes=30)
         self.turn()
-        self.assertIsNone(self.answer("이번 주는 이래요"))
-        self.assertIn(cs.NOTHING, self.answer("넣었어"), "the change of the previous turn is not this turn's")
-        self.assertIn(cs.NOTHING, cs.transform_llm_output(response_text="넣었어", session_id="s2", turn_id="s2:x"))
+        self.assertIsNone(self.answer("This is your week"))
+        self.assertIn(cs.NOTHING, self.answer("I added it"), "the change of the previous turn is not this turn's")
+        self.assertIn(cs.NOTHING, cs.transform_llm_output(response_text="I added it", session_id="s2", turn_id="s2:x"))
 
     def test_composes_with_the_knowledge_footer(self):
         calls = []
 
         def knowledge_check(response_text="", session_id="", **_):
             calls.append(response_text)
-            return response_text + "\n\n📌 저장소 기록 (답에서 빠진 내용을 코드가 붙임)\n- STA301 기말 12/10"
+            return response_text + "\n\n📌 From the store (left out of the answer, added by code)\n- STA301 final 12/10"
 
         def narrow(response_text):  # a callback that declares only some fields
             return None
@@ -157,20 +156,20 @@ class SummaryTest(unittest.TestCase):
         sys.modules["hermes_cli"], sys.modules["hermes_cli.plugins"] = hermes_cli, hermes_plugins
 
         self.turn()
-        self.call(PLANNER, {"ok": True}, action="todo_add", title="STA301 공부", estimate_minutes=90)
-        out = self.answer("할 일을 추가했어요.")
-        self.assertEqual(calls, ["할 일을 추가했어요."], "the knowledge check sees the model's answer")
-        self.assertLess(out.index("📌 저장소 기록"), out.index("🧾"), "both notes, the change list last")
+        self.call(PLANNER, {"ok": True}, action="todo_add", title="STA301 study", estimate_minutes=90)
+        out = self.answer("I added the todo.")
+        self.assertEqual(calls, ["I added the todo."], "the knowledge check sees the model's answer")
+        self.assertLess(out.index("📌 From the store"), out.index("🧾"), "both notes, the change list last")
         # no footer: leave the answer to the other hooks (Hermes then takes the knowledge note itself)
         self.turn()
-        self.assertIsNone(self.answer("이번 주는 이래요"))
+        self.assertIsNone(self.answer("This is your week"))
         # if another transform hook runs first, say so in the log (its note would hide this footer)
         manager._hooks["transform_llm_output"] = [knowledge_check, cs.transform_llm_output]
         cs._warned_not_first = False
         self.turn()
         self.call(PLANNER, {"ok": True}, action="todo_add", title="x", estimate_minutes=30)
         with self.assertLogs("personal_ai.changes", "WARNING"):
-            self.assertIn("🧾", self.answer("추가했어요"))
+            self.assertIn("🧾", self.answer("I added it"))
 
     def test_a_failing_chained_hook_does_not_cost_the_footer(self):
         def broken(**_):
@@ -186,7 +185,7 @@ class SummaryTest(unittest.TestCase):
         sys.modules["hermes_cli"], sys.modules["hermes_cli.plugins"] = hermes_cli, hermes_plugins
         self.turn()
         self.call(PLANNER, {"ok": True}, action="todo_add", title="x", estimate_minutes=30)
-        self.assertTrue(self.answer("추가했어요").startswith("추가했어요\n\n🧾"))
+        self.assertTrue(self.answer("I added it").startswith("I added it\n\n🧾"))
 
     def test_never_raises(self):
         self.assertIsNone(cs.transform_llm_output())

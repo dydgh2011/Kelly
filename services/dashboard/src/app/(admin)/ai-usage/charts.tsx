@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useT } from '@/i18n/client';
+import { en } from '@/i18n';
 import { compact, full, ms, niceTicks, pct, usd } from '@/lib/usage-series';
 import s from './usage.module.css';
 
@@ -23,7 +23,7 @@ const formats = (locale: string): Record<Format, { axis: (n: number) => string; 
 });
 
 function useFormats() {
-  return formats(useT().locale);
+  return formats(en.locale);
 }
 
 export interface ChartSeries {
@@ -73,7 +73,7 @@ function useWidth(initial = 640) {
 
 function Legend({ series, totals, format }: { series: ChartSeries[]; totals?: boolean; format: Format }) {
   const FORMAT = useFormats();
-  const u = useT().aiUsage.chart;
+  const u = en.aiUsage.chart;
   if (series.length < 2) return null;
   return (
     <ul className={s.legend}>
@@ -92,7 +92,7 @@ function TableView({ caption, labels, series, format, extra }: {
   caption: string; labels: string[]; series: ChartSeries[]; format: Format; extra?: { title: string; values: string[] };
 }) {
   const FORMAT = useFormats();
-  const u = useT().aiUsage.chart;
+  const u = en.aiUsage.chart;
   return (
     <details className={s.tableView}>
       <summary>{u.table}</summary>
@@ -149,7 +149,7 @@ function Axes({ width, height, bottom, yMax, ticks, format, labels, band, tickAt
   tickAt: Frame['tickAt']; refLines: Frame['refLines']; bands: Frame['bands']; vLines: Frame['vLines'];
 }) {
   const FORMAT = useFormats();
-  const u = useT().aiUsage.chart;
+  const u = en.aiUsage.chart;
   const plotH = height - M.top - bottom;
   const y = (v: number) => M.top + plotH - (v / yMax) * plotH;
   const x = (u: number) => M.left + u * band;
@@ -207,7 +207,7 @@ export function ColumnChart(props: Frame & {
   marks?: { on: boolean[]; label: string };
 }) {
   const FORMAT = useFormats();
-  const u = useT().aiUsage.chart;
+  const u = en.aiUsage.chart;
   const { ref, width } = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const n = props.labels.length;
@@ -295,7 +295,7 @@ export function ColumnChart(props: Frame & {
 /** Lines over the same categories (gaps where a value is null), with a crosshair read-out. */
 export function LineChart(props: Frame & { series: ChartSeries[] }) {
   const FORMAT = useFormats();
-  const u = useT().aiUsage.chart;
+  const u = en.aiUsage.chart;
   const { ref, width } = useWidth();
   const [active, setActive] = useState<number | null>(null);
   const n = props.labels.length;

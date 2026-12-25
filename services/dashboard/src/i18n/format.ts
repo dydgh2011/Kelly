@@ -1,7 +1,7 @@
-import type { Dict } from './ko';
+import type { Dict } from './en';
 
 /**
- * One locale per selected language (ko-KR / en-US) for every number and date on screen. Time zones
+ * One locale (en-US) for every number and date on screen. Time zones
  * stay what each screen already used; pass `timeZone` in the options.
  */
 export function fmtNumber(t: Dict, n: number, options?: Intl.NumberFormatOptions): string {

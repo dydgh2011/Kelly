@@ -260,9 +260,9 @@ def run_case(case: dict, folder: Path, n: int, codex: str | None = None) -> dict
               "turns": turns(), "usage": usage["rows"], "models": models, "seconds": round(time.time() - t0)}
     broken = [a["error"] for a in answers if a["error"]] + [r.get("error", "") for r in usage["rows"] if r["status"] != 200]
     if any(not m.startswith(codex or MODEL) for m in models):
-        record["verdict"], record["why"] = "무효", [f"다른 모델이 답함: {', '.join(models)}"]
+        record["verdict"], record["why"] = "invalid", [f"another model answered: {', '.join(models)}"]
     elif any(a["error"] for a in answers) or (any("say" in s for s in case["steps"]) and not models):
-        record["verdict"], record["why"] = "무효", broken[:3]
+        record["verdict"], record["why"] = "invalid", broken[:3]
     else:
         record["verdict"], record["why"] = cases.score(case, record)
     folder.mkdir(parents=True, exist_ok=True)
@@ -309,17 +309,17 @@ def report(name: str) -> None:
     for f in sorted(folder.glob("*.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
         case = next((c for c in cases.CASES if c["id"] == r["id"]), None)
-        if case and r["verdict"] != "무효":
+        if case and r["verdict"] not in ("invalid", "\ubb34\ud6a8"):      # the second: runs saved before the words were English
             r["verdict"], r["why"] = cases.score(case, r)
         rows.append(r)
     order = {c["id"]: i for i, c in enumerate(cases.CASES)}
     rows.sort(key=lambda r: (order.get(r["id"], 99), r["n"]))
     count: dict[str, int] = {}
-    lines = [f"# {name}", "", "| # | 테스트 | 결과 | 이유 |", "|---|---|---|---|"]
+    lines = [f"# {name}", "", "| # | Test | Result | Why |", "|---|---|---|---|"]
     for r in rows:
         count[r["verdict"]] = count.get(r["verdict"], 0) + 1
         lines.append(f"| {r['id']}-{r['n']} | {r['title']} | {r['verdict']} | {'; '.join(r['why'])} |")
-    lines[1:1] = ["", " · ".join(f"{k} {v}" for k, v in count.items()) + f" · 토큰 {sum(u['tokens'] for r in rows for u in r['usage']):,}"]
+    lines[1:1] = ["", " · ".join(f"{k} {v}" for k, v in count.items()) + f" · tokens {sum(u['tokens'] for r in rows for u in r['usage']):,}"]
     (folder / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(lines[2], "->", folder / "report.md")
 

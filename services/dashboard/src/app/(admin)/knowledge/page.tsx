@@ -12,7 +12,7 @@ import {
 } from '@/lib/knowledge-graph';
 import { requireSession } from '@/lib/server';
 import type { Dict } from '@/i18n';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { KnowledgeGraph } from './graph';
 import s from './knowledge.module.css';
 
@@ -27,7 +27,8 @@ const PROTECTED = new Set(['me', 'preferences']);
  * dashboard client (actor "dashboard" in its change log) and never deletes for good.
  */
 export default async function KnowledgePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.kg;
   const facts = one(sp.facts) === '1';
   const archived = one(sp.archived) === '1';

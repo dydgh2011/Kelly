@@ -71,5 +71,6 @@ function redactExtract(text: string): string {
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[redacted:private-key]')
     .replace(/\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|GOCSPX-[A-Za-z0-9_-]{10,})/g, '[redacted:api-key]')
     .replace(/\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi, '[redacted:bearer]')
-    .replace(/(?<![\p{L}\p{N}_])(password|passwd|비밀번호|패스워드)\s*[:=]\s*\S+/giu, '$1: [redacted:password]');
+    // "password" in English and Korean (written as code points)
+    .replace(/(?<![\p{L}\p{N}_])(password|passwd|\u{BE44}\u{BC00}\u{BC88}\u{D638}|\u{D328}\u{C2A4}\u{C6CC}\u{B4DC})\s*[:=]\s*\S+/giu, '$1: [redacted:password]');
 }

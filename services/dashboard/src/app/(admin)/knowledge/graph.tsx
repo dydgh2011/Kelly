@@ -1,6 +1,6 @@
 'use client';
 
-import { useT } from '@/i18n/client';
+import { en } from '@/i18n';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import type { StylesheetJson } from 'cytoscape';
@@ -62,7 +62,7 @@ export function KnowledgeGraph({
   archived: boolean;
 }) {
   const router = useRouter();
-  const t = useT();
+  const t = en;
   const placed = useMemo(() => withStartPositions(elements), [elements]);
   return (
     <CytoGraph

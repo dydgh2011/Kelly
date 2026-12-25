@@ -71,7 +71,7 @@ function addTo(b, op, n, failed) {
 const failedStatus = (s) => s != null && s >= 400;
 
 /** Op name used when a request matched no operation (refused before routing). */
-export const NO_OP = '(경로 없음)';
+export const NO_OP = '(no route)';
 
 /**
  * Counts per link. `links` are the snapshot links with their `allowed` rule sets; a source only
@@ -105,8 +105,8 @@ export function aggregateCalls(links, { broker = null, callees = {}, gateway = n
     const targetOf = new Map(broker.routes.map((r) => [r.name, r.target]));
     const targets = new Set(broker.routes.map((r) => r.target));
     const entry = 'hermes>hermes-broker';
-    const forwarded = 'hermes-broker 로그 (Kelly 요청 전달분)';
-    if (linkKeys.has(entry)) claim(entry, 'hermes-broker 로그');
+    const forwarded = 'hermes-broker log (requests forwarded for Kelly)';
+    if (linkKeys.has(entry)) claim(entry, 'hermes-broker log');
     for (const l of links) if (l.from === 'hermes-broker' && targets.has(l.to)) claim(`${l.from}>${l.to}`, forwarded);
     for (const r of broker.rows) {
       const op = r.op || NO_OP;
@@ -119,7 +119,7 @@ export function aggregateCalls(links, { broker = null, callees = {}, gateway = n
 
   for (const [callee, rows] of Object.entries(callees)) {
     if (!rows) continue;
-    const source = `${callee} 로그`;
+    const source = `${callee} log`;
     for (const l of links) {
       const k = `${l.from}>${l.to}`;
       if (l.to === callee && !out.has(k)) claim(k, source);
@@ -133,7 +133,7 @@ export function aggregateCalls(links, { broker = null, callees = {}, gateway = n
   }
 
   if (gateway) {
-    const source = 'llm-gateway calls 표 (공급자 호출 단위)';
+    const source = 'llm-gateway calls table (one row per provider call)';
     for (const l of links) {
       const k = `${l.from}>${l.to}`;
       const chats = (l.allowed || []).some((set) => set.ops.some((o) => o.name.startsWith('chat.')));

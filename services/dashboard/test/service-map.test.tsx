@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { LinkPanel, ServiceMapView } from '@/app/(admin)/services/view';
-import { en, ko } from '@/i18n';
+import { en } from '@/i18n';
 
-const k = ko.svc;
+const k = en.svc;
 import {
   ageSeconds,
   allowedOpsOf,
@@ -40,7 +40,7 @@ function svc(id: string, layer: string, extra: Partial<MapService> = {}): MapSer
     id,
     title: id.toUpperCase(),
     layer,
-    description: `${id} 설명`,
+    description: `${id} description`,
     image: null,
     networks: ['net'],
     internet: false,
@@ -61,8 +61,8 @@ function snapshot(): ServiceMapSnapshot {
     project: 'demo',
     composeFiles: ['compose.yaml'],
     layers: [
-      { id: 'entry', label: '입구' },
-      { id: 'core', label: '핵심' },
+      { id: 'entry', label: 'Entry' },
+      { id: 'core', label: 'Core' },
     ],
     services: [
       svc('web', 'entry', { ports: [{ hostIp: '127.0.0.1', published: '8710', target: 3000, protocol: 'tcp' }], internet: true }),
@@ -80,8 +80,8 @@ function snapshot(): ServiceMapSnapshot {
     ],
     reachable: [{ a: 'bot', b: 'web', networks: ['net'], used: false }],
     findings: [
-      { level: 'warn', code: 'unhealthy', services: ['api'], message: 'api: 헬스체크 unhealthy.' },
-      { level: 'warn', code: 'link-unreachable', services: ['api', 'db'], message: 'api → db: 같은 네트워크가 없다.' },
+      { level: 'warn', code: 'unhealthy', services: ['api'], message: 'api: health check unhealthy.' },
+      { level: 'warn', code: 'link-unreachable', services: ['api', 'db'], message: 'api → db: no shared network.' },
       { level: 'info', code: 'reachable-unused', services: ['bot', 'web'], message: 'bot ↔ web' },
     ],
   };
@@ -110,10 +110,9 @@ describe('service map snapshot', () => {
   it('age, health words and finding counts', () => {
     expect(ageSeconds(snapshot(), new Date('2026-11-24T12:03:30Z'))).toBe(210);
     const byId = new Map(snapshot().services.map((x) => [x.id, x]));
-    expect(healthOf(byId.get('web')!, ko)).toEqual({ tone: 'ok', text: k.health.healthy });
-    expect(healthOf(byId.get('web')!, en)).toEqual({ tone: 'ok', text: en.svc.health.healthy });
-    expect(healthOf(byId.get('api')!, ko)).toEqual({ tone: 'bad', text: k.health.unhealthy });
-    expect(healthOf(byId.get('db')!, ko)).toEqual({ tone: 'bad', text: k.health.noContainer });
+    expect(healthOf(byId.get('web')!, en)).toEqual({ tone: 'ok', text: k.health.healthy });
+    expect(healthOf(byId.get('api')!, en)).toEqual({ tone: 'bad', text: k.health.unhealthy });
+    expect(healthOf(byId.get('db')!, en)).toEqual({ tone: 'bad', text: k.health.noContainer });
     expect(countFindings(snapshot())).toEqual({ danger: 0, warn: 2, info: 1 });
   });
 
@@ -133,13 +132,13 @@ describe('service map snapshot', () => {
     // barycenter: web calls api and bot calls zeta, so their columns keep the same order.
     const x = (id: string) => a.nodes.find((n) => n.id === id)!.x;
     expect(Math.sign(x('web') - x('bot'))).toBe(Math.sign(x('api') - x('zeta')));
-    expect(a.bands.map((b) => b.label)).toEqual(['입구', '핵심']);
+    expect(a.bands.map((b) => b.label)).toEqual(['Entry', 'Core']);
   });
 
   it('graph: services sized by the chosen view, status rings, calls and broken calls', () => {
     const snap = snapshot();
-    snap.services[0].external = [{ name: 'Discord', purpose: '봇' }];
-    snap.services[1].external = [{ name: 'Discord', purpose: '알림' }];
+    snap.services[0].external = [{ name: 'Discord', purpose: 'bot' }];
+    snap.services[1].external = [{ name: 'Discord', purpose: 'notices' }];
     const base = { sizeBy: 'links', reach: false, external: true, networks: false, network: '', layout: 'force' as const };
     const els = serviceGraph(snap, base);
     const node = (id: string) => els.find((e) => e.data.id === id)!;
@@ -188,7 +187,7 @@ describe('service map snapshot', () => {
 
   it('graph: layer layout gives every node a position, force leaves them to the layout', () => {
     const snap = snapshot();
-    snap.services[0].external = [{ name: 'Discord', purpose: '봇' }];
+    snap.services[0].external = [{ name: 'Discord', purpose: 'bot' }];
     const o = { sizeBy: 'links', reach: false, external: true, networks: true, network: '', layout: 'preset' as const };
     const preset = serviceGraph(snap, o).filter((e) => e.group === 'nodes');
     expect(preset.every((e) => e.position)).toBe(true);
@@ -198,7 +197,7 @@ describe('service map snapshot', () => {
   it('selection ids round-trip between the graph and the panel', () => {
     const cases = [
       { kind: 'service', id: 'hermes-broker' },
-      { kind: 'external', name: '학교 사이트·메일' },
+      { kind: 'external', name: 'School sites & mail' },
       { kind: 'network', id: 'knowledge-dashboard' },
       { kind: 'link', from: 'hermes', to: 'hermes-broker' },
       { kind: 'reach', a: 'claude-worker', b: 'codex-worker' },
@@ -249,7 +248,7 @@ describe('service map snapshot', () => {
       calls: {
         total: 40,
         failed: 3,
-        source: 'api 로그',
+        source: 'api log',
         ops: [
           { name: 'items.list', total: 30, failed: 0 },
           { name: 'items.add', total: 6, failed: 1 },
@@ -258,7 +257,7 @@ describe('service map snapshot', () => {
         ],
       },
     };
-    snap.links[1] = { ...snap.links[1], allowed: [], calls: { total: 0, failed: 0, source: 'zeta 로그', ops: [] } };
+    snap.links[1] = { ...snap.links[1], allowed: [], calls: { total: 0, failed: 0, source: 'zeta log', ops: [] } };
     snap.callWindow = { hours: 24, since: '2026-11-23T12:00:00Z', sources: [{ id: 'api', ok: true }, { id: 'gateway', ok: false, error: 'x' }] };
     return snap;
   }
@@ -303,7 +302,6 @@ describe('service map snapshot', () => {
     expect(allowedOpsOf(snap, 'api')).toBe(9);
     expect(allowedOpsOf(snap, 'zeta')).toBeNull();
     expect(sizeMetric('calls-in').id).toBe('calls-in');
-    expect(k.metrics['calls-in'].label).toBe('최근 24시간 받은 호출');
   });
 
   it('operations are grouped by area with their counts; unlisted calls are kept apart', () => {
@@ -326,18 +324,18 @@ describe('service map snapshot', () => {
   it('link panel: allowed commands, counts and honest gaps', () => {
     const snap = staged();
     const render = (link: MapLink, w: ServiceMapSnapshot['callWindow'] | null = snap.callWindow ?? null) =>
-      renderToStaticMarkup(<LinkPanel t={ko} link={link} window={w ?? undefined} name={(id) => id.toUpperCase()} go={(id) => <span>{id.toUpperCase()}</span>} />);
+      renderToStaticMarkup(<LinkPanel t={en} link={link} window={w ?? undefined} name={(id) => id.toUpperCase()} go={(id) => <span>{id.toUpperCase()}</span>} />);
     const html = render(snap.links[0]);
     expect(html).toContain(k.recentHours(24));
     expect(html).toContain(`<b>${k.times('40')}</b>`);
     expect(html).toContain(k.failedN('3'));
-    expect(html).toContain(k.calleeList('API'));
+    expect(html).toContain(k.calleeList('API').replace("'", '&#x27;'));
     expect(html).toContain('services/api/src/routes.ts');
     expect(html).toContain('/items/:id');
     expect(html).toContain('items.list');
     expect(html).toContain(k.unlisted);
-    expect(html).not.toContain('다음 단계에서');
-    expect(render(snap.links[1])).toContain(k.rulesNotRead);
+    expect(html).not.toContain('next step');
+    expect(render(snap.links[1])).toContain(k.rulesNotRead.replace("'", '&#x27;'));
     const old = render(snapshot().links[0], null);
     expect(old).toContain(k.noRulesInSnapshot);
     expect(old).not.toContain(k.recentHours(24));

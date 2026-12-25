@@ -6,9 +6,9 @@
 import { toMinutes } from './time.js';
 
 export interface Place {
-  /** Name used in the travel table, e.g. "집", "Lakeside", "Northgate". */
+  /** Name used in the travel table, e.g. "Home", "Lakeside", "Northgate". */
   name: string;
-  /** Case-insensitive pieces of an event location that mean this place, e.g. ["Lakeside", "도서관", "Library"]. */
+  /** Case-insensitive pieces of an event location that mean this place, e.g. ["Lakeside", "Library"]. */
   match: string[];
 }
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UsageView } from '@/app/(admin)/ai-usage/view';
-import { en, ko } from '@/i18n';
+import { en } from '@/i18n';
 import type { LlmUsage } from '@/lib/llm';
 import {
   bucketLabels, colorStacks, compact, dailySums, groupStacks, niceTicks, OTHER, periodHref, resolvePeriod, tokenKindStacks,
@@ -33,7 +33,7 @@ function emptySeries(over: Partial<UsageSeries> = {}): UsageSeries {
     buckets: days.map((day) => ({ start: `${day}T05:00:00.000Z`, label: day, day, offsetMinutes: -300 })),
     series: [], totals: T(),
     health: days.map(() => ({ calls: 0, errors: 0, rateLimited: 0, otherErrors: 0, p50Ms: null, p95Ms: null })),
-    pools: [{ id: 'openai-shared-small', label: 'OpenAI 무료', resetTimeZone: 'UTC', unit: 'tokens', limit: 2_500_000, stopAt: 0.8,
+    pools: [{ id: 'openai-shared-small', label: 'OpenAI free', resetTimeZone: 'UTC', unit: 'tokens', limit: 2_500_000, stopAt: 0.8,
       days: days.map((day) => ({ day, tokens: 0, requests: 0, usedShare: 0 })) }],
     paid: { dailyCapUsd: 0.3, days: days.map((day) => ({ day, spentUsd: 0, calls: 0, approved: false })) },
     kelly: {
@@ -68,10 +68,10 @@ function fullSeries(): UsageSeries {
 
 const usage: LlmUsage = {
   localDay: '2026-11-24',
-  pools: [{ id: 'openai-shared-small', label: 'OpenAI 무료', day: '2026-11-24', resetTimeZone: 'UTC', tokens: 2_100_000, requests: 40, tokensPerDay: 2_500_000, requestsPerDay: null, stopAt: 0.8, usedShare: 0.84 }],
+  pools: [{ id: 'openai-shared-small', label: 'OpenAI free', day: '2026-11-24', resetTimeZone: 'UTC', tokens: 2_100_000, requests: 40, tokensPerDay: 2_500_000, requestsPerDay: null, stopAt: 0.8, usedShare: 0.84 }],
   paid: { approvedToday: true, approvedAt: '2026-11-24T15:00:00Z', spentTodayUsd: 0.01, dailyCapUsd: 0.3 },
   totalSpentUsd: 0.5,
-  aliases: { kelly: { description: 'Kelly 대화', routes: ['openai-public/gpt-5.4-mini'] } },
+  aliases: { kelly: { description: 'Kelly chat', routes: ['openai-public/gpt-5.4-mini'] } },
   daily: [],
   recentErrors: [{ at: '2026-11-24T15:01:00.000Z', client: 'hermes', alias: 'kelly', provider: 'openai-public', model: 'gpt-5.4-mini', status: 429, error: '<b>rate</b>' }],
 };
@@ -97,12 +97,12 @@ describe('period picker', () => {
 describe('series transforms', () => {
   it('splits input into uncached and cached and keeps totals', () => {
     const data = fullSeries();
-    const kinds = tokenKindStacks(data, ko);
+    const kinds = tokenKindStacks(data, en);
     const sum = (k: string) => kinds.find((x) => x.key === k)!.values.reduce((a, b) => a + b, 0);
     expect(sum('input') + sum('cached')).toBe(data.totals.promptTokens);
     expect(sum('cached')).toBe(data.totals.cachedTokens);
     expect(sum('output')).toBe(data.totals.completionTokens);
-    const groups = groupStacks(data, ko);
+    const groups = groupStacks(data, en);
     expect(groups.flatMap((g) => g.values).reduce((a, b) => a + b, 0)).toBe(data.totals.promptTokens + data.totals.completionTokens);
   });
 
@@ -112,13 +112,13 @@ describe('series transforms', () => {
     expect(sums.get('2026-11-24')).toEqual({ calls: 2, prompt: 100, cached: 0, completion: 10 });
   });
 
-  it('folds more than six groups into 기타 and keeps each entity on its own color', () => {
+  it('folds more than six groups into Other and keeps each entity on its own color', () => {
     const data = emptySeries({
       series: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((key, i) => ({ key, values: [T({ promptTokens: 100 - i }), T(), T()] })),
     });
-    const stacks = groupStacks(data, ko);
+    const stacks = groupStacks(data, en);
     expect(stacks).toHaveLength(6);
-    expect(stacks[5]).toMatchObject({ key: OTHER, label: ko.aiUsage.otherCount(3), values: [95 + 94 + 93, 0, 0] });
+    expect(stacks[5]).toMatchObject({ key: OTHER, label: en.aiUsage.otherCount(3), values: [95 + 94 + 93, 0, 0] });
 
     const a = colorStacks('client', [{ key: 'school', label: 's', values: [] }, { key: 'hermes', label: 'h', values: [] }]);
     const b = colorStacks('client', [{ key: 'hermes', label: 'h', values: [] }, { key: 'notifier', label: 'n', values: [] }, { key: 'school', label: 's', values: [] }]);
@@ -152,27 +152,27 @@ describe('AI usage page', () => {
   const period = resolvePeriod({}, new Date('2026-11-24T17:00:00Z'));
 
   it('renders an empty period without breaking', () => {
-    const html = renderToStaticMarkup(<UsageView t={ko} period={period} series={emptySeries()} usage={null} seriesError={null} usageError={null} />);
-    expect(html).toContain(ko.aiUsage.tokens.none);
-    expect(html).toContain(ko.aiUsage.paid.none);
-    expect(html).toContain(ko.aiUsage.kelly.none);
+    const html = renderToStaticMarkup(<UsageView t={en} period={period} series={emptySeries()} usage={null} seriesError={null} usageError={null} />);
+    expect(html).toContain(en.aiUsage.tokens.none);
+    expect(html).toContain(en.aiUsage.paid.none);
+    expect(html).toContain(en.aiUsage.kelly.none);
     expect(html).not.toContain('NaN');
     expect(html).not.toContain('Infinity');
   });
 
   it('keeps the filters and says so when the gateway is down', () => {
     const html = renderToStaticMarkup(
-      <UsageView t={ko} period={period} series={null} usage={null} seriesError="LLM gateway unreachable" usageError="LLM gateway unreachable" />,
+      <UsageView t={en} period={period} series={null} usage={null} seriesError="LLM gateway unreachable" usageError="LLM gateway unreachable" />,
     );
-    expect(html).toContain(ko.common.unavailable(ko.aiUsage.graphsWhat, 'LLM gateway unreachable'));
+    expect(html).toContain(en.common.unavailable(en.aiUsage.graphsWhat, 'LLM gateway unreachable'));
     expect(html.split('warning bad').length - 1).toBe(1);
     expect(html).toContain('href="/ai-usage?range=30d&amp;by=client"');
     expect(html).not.toContain('<svg');
   });
 
   it('draws every section, marks the landmarks and escapes names from the gateway', () => {
-    const html = renderToStaticMarkup(<UsageView t={ko} period={period} series={fullSeries()} usage={usage} seriesError={null} usageError={null} />);
-    const u = ko.aiUsage;
+    const html = renderToStaticMarkup(<UsageView t={en} period={period} series={fullSeries()} usage={usage} seriesError={null} usageError={null} />);
+    const u = en.aiUsage;
     for (const t of [u.tokens.kindsCard, u.tokens.byCard(u.groupings.client), u.pools.title, u.paid.cap('$0.30'), u.paid.approvedDays, u.kelly.fixedCost, u.kelly.compress('40K'), u.kelly.perMessage, u.health.rateLimited, u.health.p50, u.chart.table]) {
       expect(html).toContain(t);
     }

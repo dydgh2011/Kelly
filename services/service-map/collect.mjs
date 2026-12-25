@@ -61,7 +61,7 @@ function relativeSource(source, projectDir) {
   if (!source) return null;
   const rel = projectDir ? path.relative(projectDir, source) : null;
   if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return './' + rel.split(path.sep).join('/');
-  return '(호스트 경로)';
+  return '(host path)';
 }
 
 function networkNames(service) {
@@ -132,19 +132,19 @@ export function buildMap({ config, containers = [], catalog = { LAYERS, SERVICES
       : null;
     const external = [...(info?.external || [])].map((e) => ({ name: e.name, purpose: e.purpose }));
 
-    if (!info) findings.push({ level: 'info', code: 'uncatalogued', services: [id], message: `${id}: 설명이 없다 (services/service-map/catalog.mjs).` });
+    if (!info) findings.push({ level: 'info', code: 'uncatalogued', services: [id], message: `${id}: no description (services/service-map/catalog.mjs).` });
     if (!status || status.state !== 'running') {
-      findings.push({ level: 'warn', code: 'not-running', services: [id], message: `${id}: 실행 중이 아니다 (${status?.state || '컨테이너 없음'}).` });
+      findings.push({ level: 'warn', code: 'not-running', services: [id], message: `${id}: not running (${status?.state || 'no container'}).` });
     } else if (status.health && status.health !== 'healthy') {
-      findings.push({ level: 'warn', code: 'unhealthy', services: [id], message: `${id}: 헬스체크 ${status.health}.` });
+      findings.push({ level: 'warn', code: 'unhealthy', services: [id], message: `${id}: health check ${status.health}.` });
     }
     for (const p of ports) {
       if (!LOCAL_HOSTS.has(p.hostIp)) {
-        findings.push({ level: 'danger', code: 'port-exposed', services: [id], message: `${id}: 포트 ${p.published}가 ${p.hostIp}에 열려 있다 (127.0.0.1만 허용).` });
+        findings.push({ level: 'danger', code: 'port-exposed', services: [id], message: `${id}: port ${p.published} is open on ${p.hostIp} (only 127.0.0.1 is allowed).` });
       }
     }
-    if (!s.read_only) findings.push({ level: 'info', code: 'writable-root', services: [id], message: `${id}: 루트 파일 시스템이 쓰기 가능하다.` });
-    if (!capDrop.includes('ALL')) findings.push({ level: 'info', code: 'caps-kept', services: [id], message: `${id}: 리눅스 권한(capabilities)을 모두 버리지 않았다.` });
+    if (!s.read_only) findings.push({ level: 'info', code: 'writable-root', services: [id], message: `${id}: the root file system is writable.` });
+    if (!capDrop.includes('ALL')) findings.push({ level: 'info', code: 'caps-kept', services: [id], message: `${id}: Linux capabilities are not all dropped.` });
 
     return {
       id,
@@ -193,11 +193,11 @@ export function buildMap({ config, containers = [], catalog = { LAYERS, SERVICES
       const sets = [...(rules.rules.get(`${l.from}>${l.to}`) || []), ...(rules.rules.get(`*>${l.to}`) || [])];
       l.allowed = sets.map((s) => ({ by: s.by, role: s.role, source: s.source, ops: s.ops.map((o) => ({ name: o.name, method: o.method, path: o.path })) }));
       if (sets.length === 0) {
-        findings.push({ level: 'info', code: 'link-no-rules', services: [l.from, l.to], message: `${l.from} → ${l.to}: 허용 명령을 코드에서 읽지 못했다 (rules.mjs에 이 연결의 파서가 없다).` });
+        findings.push({ level: 'info', code: 'link-no-rules', services: [l.from, l.to], message: `${l.from} → ${l.to}: the allowed operations could not be read from the code (rules.mjs has no parser for this link).` });
       }
     }
     for (const e of rules.errors) {
-      findings.push({ level: 'warn', code: 'rules-extract-failed', services: [], message: `허용 명령 읽기 실패 — ${e}` });
+      findings.push({ level: 'warn', code: 'rules-extract-failed', services: [], message: `reading the allowed operations failed — ${e}` });
     }
   }
 
@@ -213,7 +213,7 @@ export function buildMap({ config, containers = [], catalog = { LAYERS, SERVICES
       const names = new Set(l.allowed.flatMap((s) => s.ops.map((o) => o.name)));
       const outside = c.ops.filter((o) => o.total > o.failed && ![NO_OP, 'auth', 'notify'].includes(o.name) && !names.has(o.name));
       if (outside.length) {
-        findings.push({ level: 'warn', code: 'call-outside-rules', services: [l.from, l.to], message: `${l.from} → ${l.to}: 코드의 허용 목록에 없는 명령이 성공했다 (${outside.map((o) => o.name).join(', ')}). 실행 중인 코드와 저장소가 다를 수 있다.` });
+        findings.push({ level: 'warn', code: 'call-outside-rules', services: [l.from, l.to], message: `${l.from} → ${l.to}: operations outside the allow list in the code succeeded (${outside.map((o) => o.name).join(', ')}). The running code may differ from the repository.` });
       }
     }
     callWindow = {
@@ -222,12 +222,12 @@ export function buildMap({ config, containers = [], catalog = { LAYERS, SERVICES
       sources: calls.sources.map((s) => ({ id: s.id, ok: Boolean(s.ok), ...(s.ok ? {} : { error: String(s.error || '').slice(0, 200) }) })),
     };
     for (const s of callWindow.sources) {
-      if (!s.ok) findings.push({ level: 'info', code: 'calls-unavailable', services: [s.id], message: `${s.id}: 최근 호출 수를 읽지 못했다 (${s.error}).` });
+      if (!s.ok) findings.push({ level: 'info', code: 'calls-unavailable', services: [s.id], message: `${s.id}: recent call counts could not be read (${s.error}).` });
     }
   }
   for (const l of linkList) {
     if (l.networks.length === 0) {
-      findings.push({ level: 'warn', code: 'link-unreachable', services: [l.from, l.to], message: `${l.from} → ${l.to}: 설정은 부르는데 같은 네트워크가 없다.` });
+      findings.push({ level: 'warn', code: 'link-unreachable', services: [l.from, l.to], message: `${l.from} → ${l.to}: configured to call it, but they share no network.` });
     }
   }
 
@@ -249,7 +249,7 @@ export function buildMap({ config, containers = [], catalog = { LAYERS, SERVICES
     .sort((x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
   for (const r of reachableList) {
     if (!r.used) {
-      findings.push({ level: 'info', code: 'reachable-unused', services: [r.a, r.b], message: `${r.a} ↔ ${r.b}: ${r.networks.join(', ')}로 서로 닿지만 부르는 설정이 없다.` });
+      findings.push({ level: 'info', code: 'reachable-unused', services: [r.a, r.b], message: `${r.a} ↔ ${r.b}: they can reach each other over ${r.networks.join(', ')}, but nothing is configured to call.` });
     }
   }
   const publishing = new Set(services.filter((s) => s.ports.length > 0).map((s) => s.id));
@@ -257,13 +257,13 @@ export function buildMap({ config, containers = [], catalog = { LAYERS, SERVICES
     if (/-internal$/.test(net.id) && !net.internal) {
       const withPorts = net.members.filter((m) => publishing.has(m));
       const why = withPorts.length
-        ? ` 포트를 여는 ${withPorts.join(', ')}는 internal 네트워크만으로는 포트를 열 수 없어 일부러 둔 것일 수 있다.`
+        ? ` This may be on purpose: ${withPorts.join(', ')} publishes a port, which an internal network alone does not allow.`
         : '';
-      findings.push({ level: 'warn', code: 'internal-has-internet', services: net.members.slice(), message: `${net.id}: 이름은 내부망인데 internal: true가 아니어서 인터넷으로 나갈 수 있다.${why}` });
+      findings.push({ level: 'warn', code: 'internal-has-internet', services: net.members.slice(), message: `${net.id}: named internal, but without internal: true it can reach the internet.${why}` });
     }
   }
   for (const id of Object.keys(catalog.SERVICES)) {
-    if (!known.has(id)) findings.push({ level: 'info', code: 'catalog-extra', services: [id], message: `${id}: 설명은 있는데 Compose에 없다.` });
+    if (!known.has(id)) findings.push({ level: 'info', code: 'catalog-extra', services: [id], message: `${id}: described, but not in Compose.` });
   }
 
   const order = { danger: 0, warn: 1, info: 2 };
@@ -331,7 +331,7 @@ export function collectCalls(project, brokerRoutes, now = new Date()) {
   const since = new Date(now.getTime() - WINDOW_HOURS * 3600_000);
   const containerOf = (service) => {
     const id = docker(['ps', '-q', '--filter', `label=com.docker.compose.project=${project}`, '--filter', `label=com.docker.compose.service=${service}`]).trim().split(/\s+/)[0];
-    if (!id) throw new Error('실행 중인 컨테이너 없음');
+    if (!id) throw new Error('no running container');
     return id;
   };
   const logRows = (service) => parseRequestLog(docker(['logs', '--since', since.toISOString(), containerOf(service)]), { sinceMs: since.getTime() });

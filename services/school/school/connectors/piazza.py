@@ -26,12 +26,12 @@ def _post_text(post: dict) -> str:
         ctype = child.get("type", "")
         if ctype in ("i_answer", "s_answer"):
             h = (child.get("history") or [{}])[0]
-            who = "강사 답변" if ctype == "i_answer" else "학생 답변"
+            who = "Instructor answer" if ctype == "i_answer" else "Student answer"
             out.append(f"[{who}] {html_text(h.get('content'))}")
         elif ctype == "followup":
-            out.append(f"[후속 질문] {html_text(child.get('subject'))}")
+            out.append(f"[Follow-up] {html_text(child.get('subject'))}")
             for reply in child.get("children") or []:
-                out.append(f"  [답글] {html_text(reply.get('subject'))}")
+                out.append(f"  [Reply] {html_text(reply.get('subject'))}")
     return "\n\n".join(t for t in out if t)
 
 
@@ -55,7 +55,7 @@ class Piazza:
         try:
             p.user_login(email=self.email, password=self.password)
         except AuthenticationError as err:
-            raise AuthExpired(f"Piazza 로그인 실패 - secrets/school.env의 PIAZZA_EMAIL/PIAZZA_PASSWORD를 확인해 주세요 ({err})") from None
+            raise AuthExpired(f"Piazza sign-in failed - check PIAZZA_EMAIL/PIAZZA_PASSWORD in secrets/school.env ({err})") from None
         return p
 
     def _classes(self, p) -> dict[str, str]:

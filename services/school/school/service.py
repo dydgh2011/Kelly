@@ -161,7 +161,7 @@ class School:
     def _auth_problem(self, name: str, message: str) -> None:
         """Once per service per day: tell the owner a login/token needs attention."""
         day = self.clock().astimezone(self.tz).date().isoformat()
-        it = Item(name, f"auth:{day}", "auth_warning", f"{name} 연결 확인 필요: {message}"[:280], "", self.clock().isoformat(), message)
+        it = Item(name, f"auth:{day}", "auth_warning", f"{name} needs attention: {message}"[:280], "", self.clock().isoformat(), message)
         if not self.store.has(name, it.id):
             self.store.add(it, baseline=False, route="now")
 
@@ -350,15 +350,15 @@ class School:
             "mailRules": self.mail_rules(),
             "summaryStyle": self.summary_style(),
             "actions": {
-                "important": "바로 + 멘션 + 요약",
-                "notify_only": "모음 시간(12:00, 20:00)에 '도착했다'만, 요약 없음",
-                "ignore": "알리지도 저장하지도 않음",
-                "private": "바로, 보낸 사람·제목만 (본문은 AI로 보내지 않고 지식 저장소에도 제목만)",
-                "normal": "규칙 지우기 (기본 처리로)",
+                "important": "right away, with a ping and a summary",
+                "notify_only": "only 'it arrived' in the digest (12:00, 20:00), no summary",
+                "ignore": "no notice, not stored",
+                "private": "right away, sender and subject only (the body never goes to an AI; the knowledge store gets only the subject)",
+                "normal": "remove the rule (back to the default)",
             },
             "defaults": {
-                "outlook": "UofT 메일: 전부 바로 + 요약, 급하면 멘션",
-                "gmail": "개인 메일: 프로모션 탭 무시, 소셜·업데이트·포럼 탭/메일링리스트는 '도착'만, 그 밖(기본 탭)은 바로 + 요약, 급하면 멘션",
+                "outlook": "UofT mail: always right away with a summary, a ping when urgent",
+                "gmail": "Personal mail: Promotions ignored; Social, Updates, Forums and mailing lists only 'it arrived'; the rest (Primary) right away with a summary, a ping when urgent",
             },
             "history": {"mailRules": self.store.setting_history("mail_rules", 10), "summaryStyle": self.store.setting_history("summary_style", 10)},
         }
@@ -416,8 +416,8 @@ class School:
         view = deadline_view(row, self.tz)
         if not view:
             return None
-        points = f", {view['points']:g}점" if isinstance(view["points"], (int, float)) else ""
-        return f"마감 {view['dueLocal']} (토론토){points}. 할 일로 넣을지 Kelly에게 말해 주세요 (할 일 후보)."
+        points = f", {view['points']:g} points" if isinstance(view["points"], (int, float)) else ""
+        return f"Due {view['dueLocal']} (Toronto){points}. Tell Kelly if you want it as a todo."
 
     def api_item(self, service: str, item_id: str) -> dict | None:
         r = self.store.get(service, item_id)

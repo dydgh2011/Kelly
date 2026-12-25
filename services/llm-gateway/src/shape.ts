@@ -10,8 +10,8 @@ const SECRET_PATTERNS: Array<[string, RegExp]> = [
   ],
   ['bearer', /\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi],
 ];
-// JS \b only knows ASCII word characters, so Korean words need a Unicode lookbehind.
-const PASSWORD = /(?<![\p{L}\p{N}_])(password|passwd|비밀번호|패스워드)(\s*[:=]\s*)\S+/giu;
+// "password" in English and Korean (written as code points); JS \b only knows ASCII, hence the Unicode lookbehind.
+const PASSWORD = /(?<![\p{L}\p{N}_])(password|passwd|\u{BE44}\u{BC00}\u{BC88}\u{D638}|\u{D328}\u{C2A4}\u{C6CC}\u{B4DC})(\s*[:=]\s*)\S+/giu;
 // Card numbers: 15-16 digits starting 3-6 (plain or in groups), Luhn-valid. Shorter/longer runs
 // (timestamps, 17-19 digit Discord ids) are left alone.
 const CARD = /\b[3-6]\d{3}(?:[ -]?\d{4}){2}[ -]?\d{3,4}\b/g;

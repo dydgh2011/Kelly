@@ -260,26 +260,26 @@ describe('proposal checks', () => {
     ...DEFAULT_SETTINGS,
     lastBus: { weekday: '01:22', saturday: '22:00', sunday: '21:40' },
     places: [
-      { name: '집', match: ['집'] },
+      { name: 'Home', match: ['home'] },
       { name: 'Lakeside', match: ['Lakeside', 'Library', 'Main Gym'] },
       { name: 'Northgate', match: ['Northgate', 'Room AA'] },
     ],
-    travel: [{ from: '집', to: 'Lakeside', minutes: 40 }, { from: '집', to: 'Northgate', minutes: 90 }, { from: 'Northgate', to: 'Lakeside', minutes: 40 }],
+    travel: [{ from: 'Home', to: 'Lakeside', minutes: 40 }, { from: 'Home', to: 'Northgate', minutes: 90 }, { from: 'Northgate', to: 'Lakeside', minutes: 40 }],
   };
   const item = (title: string, date: string, start: string, end: string, location: string | null = null) => ({ title, date, start, end, location });
 
   it('passes a day that keeps sleep, travel and the exam', () => {
-    const items = [item('기상', '2026-11-26', '06:00', '07:00', '집'), item('S1', '2026-11-26', '13:10', '14:25', 'Lakeside 도서관'), item('샤워', '2026-11-26', '20:30', '21:30', '집')];
+    const items = [item('Wake up', '2026-11-26', '06:00', '07:00', 'Home'), item('S1', '2026-11-26', '13:10', '14:25', 'Lakeside Library'), item('Shower', '2026-11-26', '20:30', '21:30', 'Home')];
     const existing = [{ ...item('ART147H5 PRA0101', '2026-11-26', '09:00', '12:00', 'Northgate Main'), category: 'class' }];
     assert.deepEqual(planChecks(items, existing, [], { ...s, protectedEvents: [...s.protectedEvents, 'ART147'] }), []);
   });
 
   it('flags what the prose draft got wrong: study over an exam, short travel, late bus, sleep, missing deadline', () => {
     const items = [
-      item('CSC301 복습', '2026-12-10', '18:00', '19:00', 'Lakeside 도서관'),
-      item('집에서 출발', '2026-12-01', '07:30', '08:00', '집'),
-      item('S10', '2026-12-05', '21:30', '22:30', 'Lakeside 도서관'),
-      item('LeetCode', '2026-12-05', '23:10', '23:40', '집'),
+      item('CSC301 review', '2026-12-10', '18:00', '19:00', 'Lakeside Library'),
+      item('Leave home', '2026-12-01', '07:30', '08:00', 'Home'),
+      item('S10', '2026-12-05', '21:30', '22:30', 'Lakeside Library'),
+      item('LeetCode', '2026-12-05', '23:10', '23:40', 'Home'),
     ];
     const existing = [
       { ...item('STA301H5 Final Exam', '2026-12-10', '17:00', '20:00', 'Main Gym A/B'), category: 'class' },
@@ -298,10 +298,10 @@ describe('proposal checks', () => {
   it('returns the checks with a proposal and validates the settings', async () => {
     const { cal, planner } = setup();
     cal.add('CSC302H5 Final Exam', '2026-12-16', '09:00', '12:00', { category: 'class' });
-    const p = planner.createProposal({ title: '시험 날', items: [{ title: '공부', date: '2026-12-16', start: '10:00', end: '11:00', category: 'study' }] }, 'hermes');
+    const p = planner.createProposal({ title: 'Exam day', items: [{ title: 'Study', date: '2026-12-16', start: '10:00', end: '11:00', category: 'study' }] }, 'hermes');
     const view = await planner.checkedProposal(p.code);
     assert.ok(view.warnings.some((w) => w.includes('CSC302H5 Final Exam')), view.warnings.join('\n'));
-    assert.throws(() => planner.updateSettings({ travel: [{ from: '집', to: 'Lakeside' }] }, 'hermes'), /minutes/);
+    assert.throws(() => planner.updateSettings({ travel: [{ from: 'Home', to: 'Lakeside' }] }, 'hermes'), /minutes/);
     const saved = planner.updateSettings({ lastBus: { weekday: '01:22', saturday: '22:00', sunday: '21:40' }, protectedEvents: ['Exam', 'ART147'] }, 'hermes');
     assert.deepEqual(saved.protectedEvents, ['Exam', 'ART147']);
   });
@@ -377,11 +377,11 @@ describe('schedule', () => {
 describe('Planner', () => {
   it('drafts around calendar events, confirms into the calendar and follows changes made there', async () => {
     const { cal, planner } = setup();
-    cal.add('수업', '2026-11-22', '09:00', '11:00');
-    const todo = planner.addTodo({ title: '알고리즘 과제', estimateMinutes: 120, deadline: '2026-11-22' }, 'hermes');
+    cal.add('Lecture', '2026-11-22', '09:00', '11:00');
+    const todo = planner.addTodo({ title: 'Algorithms homework', estimateMinutes: 120, deadline: '2026-11-22' }, 'hermes');
     const [day] = await planner.generate('2026-11-22', 1, 'hermes');
     assert.equal(day.status, 'draft');
-    assert.deepEqual(day.events.map((e) => [e.title, e.start, e.end]), [['수업', '09:00', '11:00']]);
+    assert.deepEqual(day.events.map((e) => [e.title, e.start, e.end]), [['Lecture', '09:00', '11:00']]);
     // largest free gap first (11:10-22:30), spread inside it (2026-11-26: no longer stacked from 07:00)
     assert.deepEqual(day.blocks.map((b) => [b.start, b.end]), [['12:10', '13:40'], ['14:50', '15:20']]);
     assert.ok(day.blocks.every((b) => b.todoId === todo.id && !b.inCalendar));
@@ -404,7 +404,7 @@ describe('Planner', () => {
 
   it('keeps manual edits on regeneration, reopens a confirmed plan and syncs only the difference', async () => {
     const { cal, planner } = setup();
-    planner.addTodo({ title: '운동', estimateMinutes: 60 }, 'hermes');
+    planner.addTodo({ title: 'Workout', estimateMinutes: 60 }, 'hermes');
     const [day] = await planner.generate('2026-11-22', 1, 'hermes');
     await planner.confirm(['2026-11-22'], 'hermes');
     const moved = await planner.updateBlock(day.blocks[0].id, { start: '18:00' }, 'hermes');
@@ -422,9 +422,9 @@ describe('Planner', () => {
 
   it('refuses to confirm overlapping plans or without a calendar, and validates input', async () => {
     const { cal, planner } = setup();
-    planner.addBlock({ date: '2026-11-22', start: '10:00', end: '11:00', title: '독서' }, 'hermes');
-    cal.add('병원', '2026-11-22', '10:30', '11:30');
-    await assert.rejects(planner.confirm(['2026-11-22'], 'hermes'), (e: PlannerError) => e.code === 'plan_conflict' && /병원|calendar event/.test(e.message));
+    planner.addBlock({ date: '2026-11-22', start: '10:00', end: '11:00', title: 'Reading' }, 'hermes');
+    cal.add('Doctor', '2026-11-22', '10:30', '11:30');
+    await assert.rejects(planner.confirm(['2026-11-22'], 'hermes'), (e: PlannerError) => e.code === 'plan_conflict' && /Doctor|calendar event/.test(e.message));
     assert.throws(() => planner.addTodo({ title: 'x', estimateMinutes: 0 }, 'hermes'), /estimateMinutes/);
     assert.throws(() => planner.addTodo({ title: 'x', estimateMinutes: 30, deadline: '2026-02-30' }, 'hermes'), /deadline/);
     assert.throws(() => planner.addBlock({ date: '2026-11-20', start: '10:00', end: '11:00', title: 'past' }, 'hermes'), /past/);
@@ -432,13 +432,13 @@ describe('Planner', () => {
     assert.throws(() => planner.updateSettings({ secret: 1 }, 'hermes'), /Unexpected/);
 
     const offline = setup(SAT_10, false).planner;
-    offline.addBlock({ date: '2026-11-22', start: '10:00', end: '11:00', title: '독서' }, 'hermes');
+    offline.addBlock({ date: '2026-11-22', start: '10:00', end: '11:00', title: 'Reading' }, 'hermes');
     await assert.rejects(offline.confirm(['2026-11-22'], 'hermes'), (e: PlannerError) => e.code === 'calendar_not_connected');
   });
 
   it('logs every change with its actor and details', () => {
     const { planner } = setup();
-    const t = planner.addTodo({ title: '보고서', estimateMinutes: 90, deadline: '2026-11-30' }, 'hermes');
+    const t = planner.addTodo({ title: 'Report', estimateMinutes: 90, deadline: '2026-11-30' }, 'hermes');
     planner.updateTodo(t.id, { deadline: '2026-12-02' }, 'hermes');
     planner.progressTodo(t.id, 90, false, 'hermes');
     const [progress, update, create] = planner.changes(3);
@@ -456,8 +456,8 @@ describe('Planner', () => {
 describe('Managed calendar', () => {
   it('creates the "Kelly" calendar once, writes plan blocks there with their category, and recreates it if deleted', async () => {
     const { account, planner } = setup();
-    account.source('Personal').add('남의 캘린더 일정', '2026-11-22', '09:00', '10:00');
-    const todo = planner.addTodo({ title: 'CSC303 복습', estimateMinutes: 60, kind: 'study' }, 'hermes');
+    account.source('Personal').add('Event of another calendar', '2026-11-22', '09:00', '10:00');
+    const todo = planner.addTodo({ title: 'CSC303 review', estimateMinutes: 60, kind: 'study' }, 'hermes');
     const [day] = await planner.generate('2026-11-22', 1, 'hermes');
     assert.equal(account.created, 1);
     assert.deepEqual(day.events, [], 'other calendars are not read for planning');
@@ -481,15 +481,15 @@ describe('Managed calendar', () => {
 
   it('adds fixed events (one-off and repeating) that plans work around; plan blocks and deadlines are not editable as events', async () => {
     const { cal, planner } = setup();
-    const lecture = await planner.addEvent({ title: 'CSC303 강의', date: '2026-11-23', start: '10:00', end: '11:00', category: 'class', repeat: 'weekly', repeatDays: ['MO', 'WE'], until: '2026-12-09', location: 'BA 1160' }, 'hermes');
+    const lecture = await planner.addEvent({ title: 'CSC303 lecture', date: '2026-11-23', start: '10:00', end: '11:00', category: 'class', repeat: 'weekly', repeatDays: ['MO', 'WE'], until: '2026-12-09', location: 'BA 1160' }, 'hermes');
     const stored = cal.events.get(lecture.id)!;
     assert.deepEqual(stored.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261210T045959Z']);
     assert.equal(stored.category, 'class');
-    await planner.addEvent({ title: '엄마 생일', date: '2026-12-01', allDay: true, category: 'birthday', repeat: 'yearly' }, 'hermes');
-    planner.addTodo({ title: '과제', estimateMinutes: 240, deadline: '2026-11-23' }, 'hermes');
+    await planner.addEvent({ title: 'Birthday', date: '2026-12-01', allDay: true, category: 'birthday', repeat: 'yearly' }, 'hermes');
+    planner.addTodo({ title: 'Homework', estimateMinutes: 240, deadline: '2026-11-23' }, 'hermes');
     const [day] = await planner.generate('2026-11-23', 1, 'hermes');
     assert.ok(day.blocks.every((b) => b.end <= '09:50' || b.start >= '11:10'), 'blocks keep clear of the lecture');
-    assert.equal(day.events.find((e) => e.title === 'CSC303 강의')?.category, 'class');
+    assert.equal(day.events.find((e) => e.title === 'CSC303 lecture')?.category, 'class');
 
     await planner.updateEvent(lecture.id, { start: '21:00', scope: 'series' }, 'hermes');
     assert.equal(localParts(new Date(cal.events.get(lecture.id)!.start!), TZ).time, '21:00');
@@ -508,10 +508,10 @@ describe('Managed calendar', () => {
   it('reports what a new or moved event overlaps; dryRun writes nothing; replace removes only one-off items', async () => {
     const { cal, planner } = setup();
 
-    const travel = await planner.addEvent({ title: '이동 Northgate → Lakeside', date: '2026-12-01', start: '12:00', end: '12:40', category: 'routine' }, 'hermes');
-    const lunch = await planner.addEvent({ title: '점심', date: '2026-12-01', start: '12:40', end: '13:10', category: 'routine' }, 'hermes');
-    const a3 = await planner.addEvent({ title: 'A3', date: '2026-12-01', start: '13:10', end: '14:25', category: 'task', location: 'Lakeside 도서관', notes: '팀 일정에 따라' }, 'hermes');
-    const lecture = await planner.addEvent({ title: 'STA301 강의', date: '2026-12-01', start: '15:00', end: '17:00', category: 'class', repeat: 'weekly', repeatDays: ['TU'], until: '2026-12-08' }, 'hermes');
+    const travel = await planner.addEvent({ title: 'Travel Northgate → Lakeside', date: '2026-12-01', start: '12:00', end: '12:40', category: 'routine' }, 'hermes');
+    const lunch = await planner.addEvent({ title: 'Lunch', date: '2026-12-01', start: '12:40', end: '13:10', category: 'routine' }, 'hermes');
+    const a3 = await planner.addEvent({ title: 'A3', date: '2026-12-01', start: '13:10', end: '14:25', category: 'task', location: 'Lakeside Library', notes: 'depends on the team' }, 'hermes');
+    const lecture = await planner.addEvent({ title: 'STA301 lecture', date: '2026-12-01', start: '15:00', end: '17:00', category: 'class', repeat: 'weekly', repeatDays: ['TU'], until: '2026-12-08' }, 'hermes');
     const block = planner.addBlock({ date: '2026-12-01', start: '14:30', end: '15:30', title: 'S10' }, 'hermes');
     const before = cal.events.size;
 
@@ -519,7 +519,7 @@ describe('Managed calendar', () => {
     assert.equal(preview.dryRun, true);
     assert.equal(cal.events.size, before, 'a dry run writes nothing');
     assert.deepEqual(preview.overlaps.map((o) => [o.title, o.replaceable]),
-      [['이동 Northgate → Lakeside', false], ['점심', true], ['A3', true], ['S10', true], ['STA301 강의', false]]);
+      [['Travel Northgate → Lakeside', false], ['Lunch', true], ['A3', true], ['S10', true], ['STA301 lecture', false]]);
 
     const added = await planner.addEvent({ title: 'HW#4', date: '2026-12-01', start: '13:10', end: '15:30', category: 'study', replace: true }, 'hermes');
     assert.deepEqual(added.replaced.map((o) => o.title), ['A3', 'S10']);
@@ -528,13 +528,13 @@ describe('Managed calendar', () => {
     assert.equal((await planner.day('2026-12-01')).blocks.find((b) => b.id === block.id), undefined);
     // the removal keeps everything needed to put it back, and why
     const removed = planner.changes().find((c) => c.action === 'remove' && c.entityId === a3.id)!;
-    assert.equal((removed.detail as any).location, 'Lakeside 도서관');
-    assert.equal((removed.detail as any).notes, '팀 일정에 따라');
+    assert.equal((removed.detail as any).location, 'Lakeside Library');
+    assert.equal((removed.detail as any).notes, 'depends on the team');
     assert.match((removed.detail as any).reason, /replaced by event/);
 
     // moving an event: overlaps of the new time, the event itself never counts
     const moved = await planner.updateEvent(added.id, { start: '12:30', dryRun: true }, 'hermes');
-    assert.deepEqual(moved.overlaps.map((o) => o.title), ['이동 Northgate → Lakeside', '점심']);
+    assert.deepEqual(moved.overlaps.map((o) => o.title), ['Travel Northgate → Lakeside', 'Lunch']);
     assert.equal(localParts(new Date(cal.events.get(added.id)!.start!), TZ).time, '13:10', 'dry run: not moved');
     await assert.rejects(planner.addEvent({ title: 'x', date: '2026-12-01', start: '10:00', end: '11:00', category: 'study', replace: 'yes' }, 'hermes'), /replace/);
   });
@@ -544,8 +544,8 @@ describe('Managed calendar', () => {
     await planner.day('2026-11-21');
     const sta = cal.add('STA301H5 Final Exam', '2026-12-10', '17:00', '20:00', { category: 'class' });
     const quiz = cal.add('MAT301 Quiz 7', '2026-11-30', '09:00', '09:30', { category: 'class' });
-    cal.add('STA301 지난 시험 ① (시간 재기)', '2026-12-05', '09:00', '10:15', { category: 'study' });
-    cal.add('이동 → Lakeside (시험 1시간 전 출발)', '2026-12-16', '08:00', '08:40', { category: 'routine' });
+    cal.add('STA301 past exam 1 (timed)', '2026-12-05', '09:00', '10:15', { category: 'study' });
+    cal.add('Travel → Lakeside (leave 1 h before the exam)', '2026-12-16', '08:00', '08:40', { category: 'routine' });
     // added by hand earlier with the same title: adopted, not duplicated
     const manual = await planner.addEvent({ title: 'Exam (this day): STA301 final 17:00–20:00', date: '2026-12-10', allDay: true, category: 'class' }, 'hermes');
 
@@ -570,11 +570,11 @@ describe('Managed calendar', () => {
 
   it('keeps an all-day deadline marker per open todo in sync', async () => {
     const { cal, planner } = setup();
-    const t = planner.addTodo({ title: '보고서', estimateMinutes: 60, deadline: '2026-11-27' }, 'hermes');
+    const t = planner.addTodo({ title: 'Report', estimateMinutes: 60, deadline: '2026-11-27' }, 'hermes');
     assert.equal(await planner.syncDeadlines(), 1);
     assert.equal(await planner.syncDeadlines(), 0, 'nothing to do when unchanged');
     const marker = () => [...cal.events.values()].find((e) => e.deadlineTodoId === t.id);
-    assert.deepEqual([marker()!.summary, marker()!.date, marker()!.category, marker()!.allDay], ['Due (by this day): 보고서', '2026-11-27', 'deadline', true]);
+    assert.deepEqual([marker()!.summary, marker()!.date, marker()!.category, marker()!.allDay], ['Due (by this day): Report', '2026-11-27', 'deadline', true]);
     planner.updateTodo(t.id, { deadline: '2026-11-30' }, 'hermes');
     await planner.syncDeadlines();
     assert.equal(marker()!.date, '2026-11-30');
@@ -620,11 +620,11 @@ describe('Managed calendar', () => {
     const { cal, planner } = setup();
     const a = planner.createProposal(
       {
-        title: '루틴 시안 A: 아침형',
+        title: 'Routine A: mornings',
         items: [
-          { title: '헬스', date: '2026-11-23', start: '07:00', end: '08:00', category: 'routine', repeat: 'weekly', repeatDays: ['MO', 'WE', 'FR'] },
-          { title: '아침 식사', date: '2026-11-23', start: '07:30', end: '08:00', category: 'routine', repeat: 'daily' },
-          { title: '월세', date: '2026-11-21', allDay: true, category: 'personal', repeat: 'monthly' },
+          { title: 'Gym', date: '2026-11-23', start: '07:00', end: '08:00', category: 'routine', repeat: 'weekly', repeatDays: ['MO', 'WE', 'FR'] },
+          { title: 'Breakfast', date: '2026-11-23', start: '07:30', end: '08:00', category: 'routine', repeat: 'daily' },
+          { title: 'Rent', date: '2026-11-21', allDay: true, category: 'personal', repeat: 'monthly' },
         ],
       },
       'hermes',
@@ -635,21 +635,21 @@ describe('Managed calendar', () => {
       [2, 'every day 07:30–08:00 (from 11/23(Mon))'],
       [3, 'every month on day 21 all day (from 11/21(Sat))'],
     ]);
-    assert.equal(a.warnings.length, 1, '헬스 and 아침 식사 overlap');
+    assert.equal(a.warnings.length, 1, 'Gym and Breakfast overlap');
     assert.throws(() => planner.createProposal({ title: 'x', items: [{ title: 'y', date: '2026-11-23', start: '07:00', end: '08:00', category: 'deadline' }] }, 'hermes'), /items\[1\]: category/);
-    const b = planner.createProposal({ title: '루틴 시안 B: 저녁형', items: [{ title: '헬스', date: '2026-11-24', start: '19:00', end: '20:30', category: 'routine', repeat: 'weekly', repeatDays: ['TU', 'TH'] }] }, 'hermes');
+    const b = planner.createProposal({ title: 'Routine B: evenings', items: [{ title: 'Gym', date: '2026-11-24', start: '19:00', end: '20:30', category: 'routine', repeat: 'weekly', repeatDays: ['TU', 'TH'] }] }, 'hermes');
     assert.equal(b.code, 'B');
 
-    // The owner: "A로 하되 헬스는 6시, 식사는 빼고, 주말 장보기 추가"
+    // "A, but gym at 6, no breakfast, and add weekend groceries"
     const edited = planner.editProposal(
       'A',
-      { update: [{ n: 1, start: '06:00', end: '07:00' }], remove: [2], add: [{ title: '장보기', date: '2026-11-28', start: '10:00', end: '11:00', category: 'personal', repeat: 'weekly', interval: 2 }] },
+      { update: [{ n: 1, start: '06:00', end: '07:00' }], remove: [2], add: [{ title: 'Groceries', date: '2026-11-28', start: '10:00', end: '11:00', category: 'personal', repeat: 'weekly', interval: 2 }] },
       'hermes',
     );
     assert.deepEqual(edited.items.map((i) => [i.n, i.title, i.when]), [
-      [1, '헬스', 'every Mon·Wed·Fri 06:00–07:00 (from 11/23(Mon))'],
-      [3, '월세', 'every month on day 21 all day (from 11/21(Sat))'],
-      [4, '장보기', 'every 2 weeks Sat 10:00–11:00 (from 11/28(Sat))'],
+      [1, 'Gym', 'every Mon·Wed·Fri 06:00–07:00 (from 11/23(Mon))'],
+      [3, 'Rent', 'every month on day 21 all day (from 11/21(Sat))'],
+      [4, 'Groceries', 'every 2 weeks Sat 10:00–11:00 (from 11/28(Sat))'],
     ]);
     assert.deepEqual(edited.warnings, []);
     assert.equal(cal.events.size, 0, 'drafts are not in the calendar');
@@ -684,7 +684,7 @@ describe('Managed calendar', () => {
     await assert.rejects(planner.addEvent({ title: 't', date: '2026-11-24', start: '10:00', end: '11:00', category: 'personal', interval: 2 }, 'hermes'), /only go with a repeat/);
 
     // Change how a series repeats: the whole rule is given again.
-    const gym = await planner.addEvent({ title: '헬스', date: '2026-11-24', start: '19:00', end: '20:00', category: 'routine', repeat: 'weekly' }, 'hermes');
+    const gym = await planner.addEvent({ title: 'Gym', date: '2026-11-24', start: '19:00', end: '20:00', category: 'routine', repeat: 'weekly' }, 'hermes');
     await planner.updateEvent(gym.id, { scope: 'series', repeat: 'weekly', repeatDays: ['TU', 'TH'], until: '2027-04-30' }, 'hermes');
     assert.deepEqual(cal.events.get(gym.id)!.recurrence, ['RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270501T035959Z']);
     await assert.rejects(planner.updateEvent(gym.id, { scope: 'series', until: '2027-05-30' }, 'hermes'), /whole rule/);
@@ -694,7 +694,7 @@ describe('Managed calendar', () => {
 describe('Jobs', () => {
   it('posts tomorrow at 22:30 (30 min before sleep), the week on Sunday and today at 06:00 (sleep end), each once', async () => {
     const { planner, sent, jobs, setClock } = setup(toInstant('2026-11-21', '22:29', TZ).getTime());
-    planner.addTodo({ title: '알고리즘 과제', estimateMinutes: 60, deadline: '2026-11-23' }, 'hermes');
+    planner.addTodo({ title: 'Algorithms homework', estimateMinutes: 60, deadline: '2026-11-23' }, 'hermes');
     await jobs.tick();
     assert.equal(sent.filter((e) => e.type === 'plan').length, 0);
 
@@ -734,7 +734,7 @@ describe('Jobs', () => {
 
   it('reminds 5 minutes before a short event and not earlier', async () => {
     const { cal, sent, jobs, setClock } = setup(toInstant('2026-11-22', '18:50', TZ).getTime());
-    cal.add('CSC301 과제 파악', '2026-11-22', '19:00', '20:00');
+    cal.add('CSC301 assignment overview', '2026-11-22', '19:00', '20:00');
     await jobs.tick();
     assert.equal(sent.filter((e) => e.type === 'reminder').length, 0, '10 minutes before: not yet');
     setClock(toInstant('2026-11-22', '18:55', TZ).getTime());
@@ -746,8 +746,8 @@ describe('Jobs', () => {
 
   it('reminds 15 minutes before each longer event, once', async () => {
     const { cal, sent, jobs, setClock } = setup(toInstant('2026-11-22', '08:40', TZ).getTime());
-    cal.add('수업', '2026-11-22', '09:00', '10:30', { location: 'BA 1160' });
-    cal.add('하루 종일', '2026-11-22', '00:00', '23:59', { allDay: true, start: null, end: null });
+    cal.add('Lecture', '2026-11-22', '09:00', '10:30', { location: 'BA 1160' });
+    cal.add('All day', '2026-11-22', '00:00', '23:59', { allDay: true, start: null, end: null });
     await jobs.tick();
     assert.equal(sent.filter((e) => e.type === 'reminder').length, 0, '20 minutes before: not yet');
     setClock(toInstant('2026-11-22', '08:45', TZ).getTime());
@@ -755,7 +755,7 @@ describe('Jobs', () => {
     await jobs.tick();
     const reminders = sent.filter((e) => e.type === 'reminder');
     assert.equal(reminders.length, 1);
-    assert.ok(reminders[0].type === 'reminder' && reminders[0].reminder.title === '수업' && reminders[0].reminder.minutesBefore === 15);
+    assert.ok(reminders[0].type === 'reminder' && reminders[0].reminder.title === 'Lecture' && reminders[0].reminder.minutesBefore === 15);
   });
 });
 
@@ -768,10 +768,10 @@ describe('API', () => {
     const headers = { 'X-Planner-Key': 'k'.repeat(40), 'Content-Type': 'application/json' };
     try {
       assert.equal((await fetch(`${base}/todos`)).status, 401);
-      const created = await fetch(`${base}/todos`, { method: 'POST', headers, body: JSON.stringify({ title: '장보기', estimateMinutes: 30 }) });
+      const created = await fetch(`${base}/todos`, { method: 'POST', headers, body: JSON.stringify({ title: 'Groceries', estimateMinutes: 30 }) });
       assert.equal(created.status, 200);
-      assert.equal(((await created.json()) as any).todo.title, '장보기');
-      const bad = await fetch(`${base}/todos`, { method: 'POST', headers, body: JSON.stringify({ title: '장보기', estimateMinutes: 30, owner: 'x' }) });
+      assert.equal(((await created.json()) as any).todo.title, 'Groceries');
+      const bad = await fetch(`${base}/todos`, { method: 'POST', headers, body: JSON.stringify({ title: 'Groceries', estimateMinutes: 30, owner: 'x' }) });
       assert.equal(bad.status, 400);
       assert.equal((await fetch(`${base}/blocks/00000000-0000-4000-8000-000000000000/remove`, { method: 'POST', headers })).status, 404);
       assert.equal((await fetch(`${base}/day?date=2026-13-01`, { headers })).status, 400);
@@ -827,7 +827,7 @@ describe('Google OAuth', () => {
 describe('Draft fixes (2026-11-26 review)', () => {
   it('redrafting today keeps the blocks that already started and plans only after now', async () => {
     const { planner, setClock } = setup(toInstant('2026-11-27', '06:00', TZ).getTime());
-    const todo = planner.addTodo({ title: '과제', estimateMinutes: 240, deadline: '2026-11-27' }, 'hermes');
+    const todo = planner.addTodo({ title: 'Homework', estimateMinutes: 240, deadline: '2026-11-27' }, 'hermes');
     const [morning] = await planner.generate('2026-11-27', 1, 'hermes');
     assert.equal(morning.blocks[0].start, '08:00'); // spread: not stacked from dayStart (2026-11-26)
     setClock(toInstant('2026-11-27', '15:02', TZ).getTime());
@@ -855,7 +855,7 @@ describe('Draft fixes (2026-11-26 review)', () => {
 
   it('the 23:00 and 05:00 messages carry overdue todos (only when there are some)', async () => {
     const { planner, jobs, sent, setClock } = setup(toInstant('2026-11-27', '23:00', TZ).getTime());
-    planner.addTodo({ title: '보고서', estimateMinutes: 60, deadline: '2026-11-30' }, 'hermes');
+    planner.addTodo({ title: 'Report', estimateMinutes: 60, deadline: '2026-11-30' }, 'hermes');
     planner.addTodo({ title: 'Art Technical Test', estimateMinutes: 120, deadline: '2026-11-27' }, 'hermes');
     await jobs.tick();
     const proposal = sent.find((e) => e.type === 'plan' && e.plan.kind === 'proposal');
@@ -873,8 +873,8 @@ describe('Draft fixes (2026-11-26 review)', () => {
 
   it('a finished or dropped todo leaves the plan from now on; manual blocks and past blocks stay', async () => {
     const { planner, cal, setClock, jobs, db } = setup(toInstant('2026-11-27', '06:00', TZ).getTime());
-    const a = planner.addTodo({ title: '리포트', estimateMinutes: 600, deadline: '2026-11-30' }, 'hermes');
-    const b = planner.addTodo({ title: '읽기', estimateMinutes: 300, deadline: '2026-11-30' }, 'hermes');
+    const a = planner.addTodo({ title: 'Long report', estimateMinutes: 600, deadline: '2026-11-30' }, 'hermes');
+    const b = planner.addTodo({ title: 'Long reading', estimateMinutes: 300, deadline: '2026-11-30' }, 'hermes');
     await planner.generate('2026-11-27', 4, 'hermes');
     await planner.confirm(['2026-11-28'], 'hermes');
     const manual = planner.addBlock({ date: '2026-11-29', start: '20:00', end: '21:00', todoId: a.id }, 'hermes');
@@ -894,7 +894,7 @@ describe('Draft fixes (2026-11-26 review)', () => {
     const day28 = await planner.day('2026-11-28');
     assert.equal(day28.pendingChanges, true);
     await planner.confirm(['2026-11-28'], 'hermes');
-    assert.ok(![...cal.events.values()].some((e) => e.summary === '리포트' && e.start!.startsWith('2026-11-28')));
+    assert.ok(![...cal.events.values()].some((e) => e.summary === 'Long report' && e.start!.startsWith('2026-11-28')));
     // archiving via todo_update does the same; the jobs tick cleans up anything left behind
     const archived = planner.updateTodo(b.id, { status: 'archived' }, 'hermes');
     assert.ok(archived.droppedBlocks!.length > 0);
@@ -914,8 +914,8 @@ describe('Review fixes 2 (2026-11-26)', () => {
   it('final-exam days: no automatic draft and no draft message; Kelly can still generate; the morning shows the calendar', async () => {
     const { planner, cal, jobs, sent, setClock } = setup(at('2026-12-09', '12:00'));
     cal.add('STA301H5 Final Exam', '2026-12-10', '17:00', '20:00', { category: 'class' });
-    cal.add('STA301 시험장 도착·대기', '2026-12-10', '16:30', '17:00', { category: 'routine' });
-    planner.addTodo({ title: 'CSC302 복습', estimateMinutes: 600, deadline: '2026-12-15', kind: 'study' }, 'hermes');
+    cal.add('Arrive and wait for the STA301 exam', '2026-12-10', '16:30', '17:00', { category: 'routine' });
+    planner.addTodo({ title: 'CSC302 review', estimateMinutes: 600, deadline: '2026-12-15', kind: 'study' }, 'hermes');
     // Kelly's own generate (the owner asked) still plans the exam day
     const [asked] = await planner.generate('2026-12-10', 1, 'hermes');
     assert.ok(asked.blocks.length > 0 && !asked.noAutoDraft);
@@ -949,7 +949,7 @@ describe('Review fixes 2 (2026-11-26)', () => {
     assert.throws(() => planner.updateSettings({ noDraftExamWords: 'final' }, 'hermes'), /noDraftExamWords/);
     assert.deepEqual(planner.updateSettings({ noDraftExamWords: [] }, 'hermes').noDraftExamWords, []);
     assert.equal(await planner.finalExamOn('2026-12-16'), null);
-    planner.updateSettings({ noDraftExamWords: ['final', '기말'] }, 'hermes');
+    planner.updateSettings({ noDraftExamWords: ['final'] }, 'hermes');
     cal.add('CSC302 Final Exam Prep', '2026-12-15', '09:00', '12:00', { category: 'study' });
     assert.equal(await planner.finalExamOn('2026-12-15'), null);
     assert.equal(await planner.finalExamOn('2026-12-16'), 'CSC302H5 Final Exam');
@@ -957,18 +957,18 @@ describe('Review fixes 2 (2026-11-26)', () => {
 
   it('reminders: quiet events get none, close events come in one message, each event once', async () => {
     const { cal, sent, jobs, setClock } = setup(at('2026-11-22', '11:50'));
-    cal.add('점심 (밀프렙)', '2026-11-22', '12:00', '12:30');
-    cal.add('S3 · STA301 연속확률변수', '2026-11-22', '12:00', '12:45', { location: 'Lakeside 도서관' });
-    cal.add('LeetCode 1문제', '2026-11-22', '12:20', '12:50');
-    cal.add('CSC301 강의', '2026-11-22', '13:00', '14:00');
+    cal.add('Lunch (meal prep)', '2026-11-22', '12:00', '12:30');
+    cal.add('S3 · STA301 continuous variables', '2026-11-22', '12:00', '12:45', { location: 'Lakeside Library' });
+    cal.add('LeetCode problem', '2026-11-22', '12:20', '12:50');
+    cal.add('CSC301 lecture', '2026-11-22', '13:00', '14:00');
     for (const t of ['11:55', '12:15', '12:45', '12:55', '12:58']) {
       setClock(at('2026-11-22', t));
       await jobs.tick();
     }
     const reminders = sent.filter((e) => e.type === 'reminder').map((e) => (e.type === 'reminder' ? e.reminder : null)!);
     assert.deepEqual(reminders.map((r) => [r.title, r.minutesBefore, (r.also ?? []).map((x) => x.title)]), [
-      ['S3 · STA301 연속확률변수', 5, ['LeetCode 1문제']],
-      ['CSC301 강의', 5, []],
+      ['S3 · STA301 continuous variables', 5, ['LeetCode problem']],
+      ['CSC301 lecture', 5, []],
     ]);
     assert.equal('also' in reminders[1], false, 'no also field when alone (older notifiers reject unknown fields)');
   });
@@ -981,27 +981,27 @@ describe('Review fixes 2 (2026-11-26)', () => {
     assert.equal(draftMinutes({ ...DEFAULT_SETTINGS, draftAt: '21:00' }), 21 * 60);
     assert.equal(morningMinutes(DEFAULT_SETTINGS), 6 * 60);
     assert.throws(() => planner.updateSettings({ draftAt: '12:00' }, 'hermes'), /draftAt/);
-    assert.equal(planner.updateSettings({ draftAt: '21:30', bundleMinutes: 0, quietEvents: ['점심'] }, 'hermes').draftAt, '21:30');
+    assert.equal(planner.updateSettings({ draftAt: '21:30', bundleMinutes: 0, quietEvents: ['Lunch'] }, 'hermes').draftAt, '21:30');
     assert.equal(planner.updateSettings({ draftAt: null }, 'hermes').draftAt, null);
     assert.throws(() => planner.updateSettings({ bundleMinutes: 500 }, 'hermes'), /bundleMinutes/);
   });
 
   it('records what really happened, never overwritten; todo progress follows; pace by course and category', async () => {
     const { planner, cal, setClock, db } = setup(at('2026-11-27', '10:00'));
-    const todo = planner.addTodo({ title: 'S3 · STA301 연속확률변수', estimateMinutes: 300, deadline: '2026-11-30', kind: 'study' }, 'hermes');
+    const todo = planner.addTodo({ title: 'S3 · STA301 continuous variables', estimateMinutes: 300, deadline: '2026-11-30', kind: 'study' }, 'hermes');
     const block = planner.addBlock({ date: '2026-11-27', start: '13:00', end: '14:15', todoId: todo.id }, 'hermes');
-    const tomorrow = planner.addBlock({ date: '2026-11-28', start: '13:00', end: '14:00', title: '내일 일' }, 'hermes');
+    const tomorrow = planner.addBlock({ date: '2026-11-28', start: '13:00', end: '14:00', title: 'Work tomorrow' }, 'hermes');
     const c2 = cal.add('C2 · CSC301 W08 MVC', '2026-11-27', '15:00', '16:15', { category: 'study' });
-    const leet = cal.add('LeetCode 1문제', '2026-11-27', '17:00', '17:30', { category: 'routine' });
+    const leet = cal.add('LeetCode problem', '2026-11-27', '17:00', '17:30', { category: 'routine' });
     setClock(at('2026-11-27', '20:00'));
 
-    const late = await planner.addReport({ blockId: block.id, status: 'late', actualEnd: '14:45', note: '문제가 어려웠음' }, 'hermes');
+    const late = await planner.addReport({ blockId: block.id, status: 'late', actualEnd: '14:45', note: 'the problems were hard' }, 'hermes');
     assert.deepEqual([late.report.minutes, late.report.plannedMinutes, late.report.course, late.todo!.doneMinutes, late.todo!.status], [105, 75, 'STA301', 105, 'open']);
     const fixed = await planner.addReport({ corrects: late.report.id, status: 'late', minutes: 90, actualEnd: '14:30' }, 'hermes');
     assert.equal(fixed.todo!.doneMinutes, 90, 'a correction adds only the difference');
     await planner.addReport({ eventId: c2, status: 'partial', minutes: 75, percent: 50 }, 'hermes');
-    await planner.addReport({ eventId: leet, status: 'skipped', note: '피곤해서' }, 'hermes');
-    await planner.addReport({ title: '산책', date: '2026-11-27', status: 'done', minutes: 30 }, 'hermes');
+    await planner.addReport({ eventId: leet, status: 'skipped', note: 'tired' }, 'hermes');
+    await planner.addReport({ title: 'Walk', date: '2026-11-27', status: 'done', minutes: 30 }, 'hermes');
     await assert.rejects(planner.addReport({ blockId: tomorrow.id, status: 'done' }, 'hermes'), /not come yet/);
     await assert.rejects(planner.addReport({ blockId: block.id, status: 'partial' }, 'hermes'), /how long/);
     await assert.rejects(planner.addReport({ blockId: block.id, status: 'finished' }, 'hermes'), /status/);
@@ -1025,9 +1025,9 @@ describe('Review fixes 2 (2026-11-26)', () => {
   it('a repeating event is checked on every occurrence in the horizon and names the dates', async () => {
     const { planner, cal } = setup();
     cal.add('CSC301H5 Final Exam', '2026-12-11', '17:00', '20:00', { category: 'class' });
-    const weekly = await planner.addEvent({ title: '금요 스터디', date: '2026-11-27', start: '17:00', end: '18:00', category: 'personal', repeat: 'weekly', dryRun: true }, 'hermes');
+    const weekly = await planner.addEvent({ title: 'Friday meetup', date: '2026-11-27', start: '17:00', end: '18:00', category: 'personal', repeat: 'weekly', dryRun: true }, 'hermes');
     assert.deepEqual(weekly.overlaps.map((o) => [o.date, o.title, o.replaceable]), [['2026-12-11', 'CSC301H5 Final Exam', false]]);
-    const twice = await planner.addEvent({ title: '금요 스터디', date: '2026-11-27', start: '17:00', end: '18:00', category: 'personal', repeat: 'weekly', count: 2, dryRun: true }, 'hermes');
+    const twice = await planner.addEvent({ title: 'Friday meetup', date: '2026-11-27', start: '17:00', end: '18:00', category: 'personal', repeat: 'weekly', count: 2, dryRun: true }, 'hermes');
     assert.deepEqual(twice.overlaps, []);
     assert.deepEqual(occurrences(['RRULE:FREQ=WEEKLY;BYDAY=TU,TH;INTERVAL=2'], '2026-11-24', '2026-11-24', '2026-12-10', TZ), ['2026-11-24', '2026-11-26', '2026-12-08', '2026-12-10']);
     assert.deepEqual(occurrences(['RRULE:FREQ=MONTHLY;BYDAY=-1TU'], '2026-11-24', '2026-11-24', '2027-01-31', TZ), ['2026-11-24', '2026-12-29', '2027-01-26']);
@@ -1038,12 +1038,12 @@ describe('Review fixes 2 (2026-11-26)', () => {
   it('a one-off proposal item overlapping a weekly one is flagged', () => {
     const { planner } = setup();
     const p = planner.createProposal({ title: 't', items: [
-      { title: '월요 수업', date: '2026-11-23', start: '10:00', end: '11:00', category: 'class', repeat: 'weekly' },
-      { title: '치과', date: '2026-11-30', start: '10:30', end: '11:30', category: 'personal' },
-      { title: '화요 약속', date: '2026-11-24', start: '10:30', end: '11:30', category: 'personal' },
+      { title: 'Monday class', date: '2026-11-23', start: '10:00', end: '11:00', category: 'class', repeat: 'weekly' },
+      { title: 'Dentist', date: '2026-11-30', start: '10:30', end: '11:30', category: 'personal' },
+      { title: 'Tuesday meeting', date: '2026-11-24', start: '10:30', end: '11:30', category: 'personal' },
     ] }, 'hermes');
     assert.equal(p.warnings.length, 1, p.warnings.join('\n'));
-    assert.match(p.warnings[0], /월요 수업.*치과.*11\/30/);
+    assert.match(p.warnings[0], /Monday class.*Dentist.*11\/30/);
   });
 
   it('drafts no crumbs and spreads blocks over the free gaps', () => {
@@ -1065,7 +1065,7 @@ describe('Review fixes 2 (2026-11-26)', () => {
 
   it('moving an overnight event by its start keeps its length across midnight', async () => {
     const { planner, cal } = setup();
-    const e = await planner.addEvent({ title: '밤샘 작업', date: '2026-11-22', start: '22:00', end: '01:00', endDate: '2026-11-23', category: 'task' }, 'hermes');
+    const e = await planner.addEvent({ title: 'Night work', date: '2026-11-22', start: '22:00', end: '01:00', endDate: '2026-11-23', category: 'task' }, 'hermes');
     await planner.updateEvent(e.id, { start: '23:00' }, 'hermes');
     const moved = cal.events.get(e.id)!;
     assert.equal(moved.end, toInstant('2026-11-23', '02:00', TZ).toISOString());
@@ -1079,14 +1079,14 @@ describe('Review fixes 2 (2026-11-26)', () => {
 
   it('block_update reports overlaps; dryRun moves nothing', async () => {
     const { planner, cal } = setup();
-    const b = planner.addBlock({ date: '2026-11-22', start: '10:00', end: '11:00', title: '독서' }, 'hermes');
-    cal.add('병원', '2026-11-22', '12:00', '13:00');
+    const b = planner.addBlock({ date: '2026-11-22', start: '10:00', end: '11:00', title: 'Reading' }, 'hermes');
+    cal.add('Doctor', '2026-11-22', '12:00', '13:00');
     const preview = await planner.updateBlock(b.id, { start: '12:30', dryRun: true }, 'hermes');
-    assert.deepEqual([preview.dryRun, preview.start, preview.end, preview.overlaps.map((o) => o.title)], [true, '12:30', '13:30', ['병원']]);
+    assert.deepEqual([preview.dryRun, preview.start, preview.end, preview.overlaps.map((o) => o.title)], [true, '12:30', '13:30', ['Doctor']]);
     assert.equal((await planner.day('2026-11-22')).blocks[0].start, '10:00');
     const moved = await planner.updateBlock(b.id, { start: '12:30' }, 'hermes');
     assert.deepEqual([moved.start, moved.overlaps.length], ['12:30', 1]);
-    assert.deepEqual((await planner.updateBlock(b.id, { title: '책' }, 'hermes')).overlaps, [], 'a rename checks nothing');
+    assert.deepEqual((await planner.updateBlock(b.id, { title: 'Book' }, 'hermes')).overlaps, [], 'a rename checks nothing');
   });
 
   it('refuses a time in the past unless allowPast', async () => {
@@ -1104,7 +1104,7 @@ describe('Review fixes 2 (2026-11-26)', () => {
     assert.ok(planner.addBlock({ date: '2026-11-21', start: '08:00', end: '09:00', title: 'b', allowPast: true }, 'hermes').id);
     const later = await planner.addEvent(ev({ date: '2026-11-23' }), 'hermes');
     await assert.rejects(planner.updateEvent(later.id, { date: '2026-11-19' }, 'hermes'), /in the past/);
-    await planner.updateEvent(later.id, { title: '새 이름' }, 'hermes');
+    await planner.updateEvent(later.id, { title: 'New name' }, 'hermes');
   });
 
   it('records failures: a partly written confirm says what went in and continues on retry; job and notifier failures', async () => {
@@ -1138,7 +1138,7 @@ describe('Review fixes 2 (2026-11-26)', () => {
 
     // an event write that fails is recorded with its stage
     cal.insertEvent = async () => { throw new GoogleError(403, 'Google Calendar POST failed: Forbidden'); };
-    await assert.rejects(planner.addEvent({ title: '치과', date: '2026-11-24', start: '15:00', end: '16:00', category: 'personal' }, 'hermes'));
+    await assert.rejects(planner.addEvent({ title: 'Dentist', date: '2026-11-24', start: '15:00', end: '16:00', category: 'personal' }, 'hermes'));
     assert.equal((planner.changes(1)[0].detail as any).stage, 'event_add');
   });
 
@@ -1148,7 +1148,7 @@ describe('Review fixes 2 (2026-11-26)', () => {
     const clock = toInstant('2026-11-22', '06:00', TZ).getTime();
     const google = new GoogleConnection(db, null, 'http://127.0.0.1:8720/oauth/callback', TZ, fetch, () => clock, account);
     const planner = new Planner(db, google, TZ, () => clock);
-    account.managed.add('수업', '2026-11-22', '09:00', '10:00');
+    account.managed.add('Lecture', '2026-11-22', '09:00', '10:00');
     const jobs = new Jobs(db, planner, async () => { throw new NotifyError(400, 'Notifier answered 400: Unexpected plan fields: remind'); }, silent, () => clock);
     await jobs.tick();
     const fail = planner.changes(10).find((c) => c.action === 'fail')!;
@@ -1159,7 +1159,7 @@ describe('Review fixes 2 (2026-11-26)', () => {
     const { planner, cal } = setup();
     cal.add('STA301H5 Final Exam', '2026-12-10', '17:00', '20:00', { category: 'class' });
     cal.add('MAT301 Quiz 7', '2026-11-30', '09:00', '09:30', { category: 'class' });
-    cal.add('STA301 지난 시험 ① (시간 재기)', '2026-12-05', '09:00', '10:15', { category: 'study' });
+    cal.add('STA301 past exam 1 (timed)', '2026-12-05', '09:00', '10:15', { category: 'study' });
     cal.add('CSC302H5 Final Exam', '2027-01-30', '09:00', '12:00', { category: 'class' });
     planner.addTodo({ title: 'HW#4', estimateMinutes: 120, deadline: '2026-12-01' }, 'hermes');
     planner.addTodo({ title: 'Art Technical Test', estimateMinutes: 120, deadline: '2026-11-20' }, 'hermes');
@@ -1178,9 +1178,9 @@ describe('Review fixes 2 (2026-11-26)', () => {
   it('todo_schedule: preview with overlaps, then just that block in the calendar, linked to the todo', async () => {
     const { planner, cal } = setup();
     const todo = planner.addTodo({ title: 'CSC301 A3', estimateMinutes: 120, deadline: '2026-11-25', kind: 'study' }, 'hermes');
-    cal.add('병원', '2026-11-22', '14:00', '15:00');
+    cal.add('Doctor', '2026-11-22', '14:00', '15:00');
     const preview = await planner.scheduleTodo(todo.id, { date: '2026-11-22', start: '14:30', end: '15:30', dryRun: true }, 'hermes');
-    assert.deepEqual([preview.dryRun, preview.overlaps.map((o) => o.title), cal.events.size], [true, ['병원'], 1]);
+    assert.deepEqual([preview.dryRun, preview.overlaps.map((o) => o.title), cal.events.size], [true, ['Doctor'], 1]);
     const done = await planner.scheduleTodo(todo.id, { date: '2026-11-22', start: '16:00', end: '17:00' }, 'hermes');
     const block = done.block as Block;
     assert.deepEqual([block.todoId, block.inCalendar, block.pending, block.category], [todo.id, true, false, 'study']);
@@ -1195,8 +1195,8 @@ describe('Review fixes 2 (2026-11-26)', () => {
   it('warns when an exam or quiz sitting is added as a todo', () => {
     const { planner } = setup();
     assert.match(planner.addTodo({ title: 'Art Technical Test', estimateMinutes: 120, deadline: '2026-11-26' }, 'hermes').warnings![0], /event_add/);
-    assert.equal(planner.addTodo({ title: 'STA301 기말 대비', estimateMinutes: 600 }, 'hermes').warnings, undefined);
-    assert.equal(planner.addTodo({ title: '장보기', estimateMinutes: 30 }, 'hermes').warnings, undefined);
+    assert.equal(planner.addTodo({ title: 'STA301 final exam prep', estimateMinutes: 600 }, 'hermes').warnings, undefined);
+    assert.equal(planner.addTodo({ title: 'Groceries', estimateMinutes: 30 }, 'hermes').warnings, undefined);
   });
 
   it('writes logs to an append-only JSON-lines file per day', () => {
@@ -1221,19 +1221,19 @@ describe('Review fixes 2 (2026-11-26)', () => {
   });
 });
 
-describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, 샤워·저녁 대체 삭제)', () => {
+describe('Incident 2026-11-26 08:26 (arrival-time reminder → invented 21:00, dinner replaced)', () => {
   /** Thursday 2026-11-26 08:26 Toronto: a full day with classes and trips. */
   const THU_0826 = toInstant('2026-11-26', '08:26', TZ).getTime();
   function realDay(cal: FakeCalendar) {
     const D = '2026-11-26';
-    cal.add('기상·준비·아침', D, '06:00', '07:00', { location: '집', category: 'routine' });
-    cal.add('이동 → Northgate Main · 뉴스 퀘스트', D, '07:30', '09:00', { category: 'routine' });
+    cal.add('Wake up & breakfast', D, '06:00', '07:00', { location: 'Home', category: 'routine' });
+    cal.add('Travel → Northgate Main · News', D, '07:30', '09:00', { category: 'routine' });
     cal.add('ART147H5 PRA0101 (Thu)', D, '09:00', '12:00', { location: 'Room AA02', category: 'class' });
-    cal.add('이동 Northgate → Lakeside', D, '12:00', '12:40', { category: 'routine' });
-    cal.add('운동: 밀기', D, '17:40', '19:50', { location: 'Lakeside 헬스장', category: 'routine' });
-    cal.add('이동 → 집 (10번)', D, '19:50', '20:30', { category: 'routine' });
-    const shower = cal.add('샤워·저녁', D, '20:30', '21:30', { location: '집', category: 'routine', description: '샤워 30분 + 저녁' });
-    cal.add('MAT301 미니 (대화형)', D, '21:30', '22:00', { location: '집', category: 'study' });
+    cal.add('Travel Northgate → Lakeside', D, '12:00', '12:40', { category: 'routine' });
+    cal.add('Workout: push', D, '17:40', '19:50', { location: 'Lakeside Gym', category: 'routine' });
+    cal.add('Travel → Home (bus 10)', D, '19:50', '20:30', { category: 'routine' });
+    const shower = cal.add('Shower & dinner', D, '20:30', '21:30', { location: 'Home', category: 'routine', description: 'Shower 30 min + dinner' });
+    cal.add('MAT301 mini (interactive)', D, '21:30', '22:00', { location: 'Home', category: 'study' });
     return shower;
   }
 
@@ -1241,29 +1241,29 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
     const { planner, cal } = setup(THU_0826);
     realDay(cal);
     const home = await planner.resolveTime({ date: '2026-11-26', anchor: 'arrive_home' });
-    assert.deepEqual([home.time, home.basis, home.source?.title], ['20:30', 'travel', '이동 → 집 (10번)']);
+    assert.deepEqual([home.time, home.basis, home.source?.title], ['20:30', 'travel', 'Travel → Home (bus 10)']);
     const leave = await planner.resolveTime({ date: '2026-11-26', anchor: 'leave_home' });
-    assert.deepEqual([leave.time, leave.source?.title], ['07:30', '이동 → Northgate Main · 뉴스 퀘스트']);
-    assert.equal((await planner.resolveTime({ date: '2026-11-26', anchor: 'after', event: '운동' })).time, '19:50');
+    assert.deepEqual([leave.time, leave.source?.title], ['07:30', 'Travel → Northgate Main · News']);
+    assert.equal((await planner.resolveTime({ date: '2026-11-26', anchor: 'after', event: 'workout' })).time, '19:50');
     const before = await planner.resolveTime({ date: '2026-11-26', anchor: 'before', event: 'MAT301', offset: -10 });
     assert.deepEqual([before.time, before.baseTime, before.offsetMinutes], ['21:20', '21:30', -10]);
     assert.equal((await planner.resolveTime({ date: '2026-11-26', anchor: 'now', offset: 30 })).time, '08:56');
-    assert.equal((await planner.resolveTime({ date: '2026-11-26', anchor: 'after' })).source?.title, '이동 → Northgate Main · 뉴스 퀘스트', 'the item going on now (08:26)');
+    assert.equal((await planner.resolveTime({ date: '2026-11-26', anchor: 'after' })).source?.title, 'Travel → Northgate Main · News', 'the item going on now (08:26)');
     // several items match: ask, do not pick
-    await assert.rejects(planner.resolveTime({ date: '2026-11-26', anchor: 'after', event: '이동' }), (e: PlannerError) => e.code === 'ambiguous' && /19:50-20:30 이동 → 집/.test(e.message));
-    await assert.rejects(planner.resolveTime({ date: '2026-11-26', anchor: 'after', event: '없는 일정' }), (e: PlannerError) => e.code === 'not_found');
+    await assert.rejects(planner.resolveTime({ date: '2026-11-26', anchor: 'after', event: 'travel' }), (e: PlannerError) => e.code === 'ambiguous' && /19:50-20:30 Travel → Home/.test(e.message));
+    await assert.rejects(planner.resolveTime({ date: '2026-11-26', anchor: 'after', event: 'no such item' }), (e: PlannerError) => e.code === 'not_found');
     await assert.rejects(planner.resolveTime({ date: '2026-11-27', anchor: 'arrive_home' }), (e: PlannerError) => e.code === 'not_found' && /Ask the owner/.test(e.message));
     await assert.rejects(planner.resolveTime({ date: '2026-11-27', anchor: 'now' }), /only for today/);
     await assert.rejects(planner.resolveTime({ date: '2026-11-26', anchor: 'home' }), /anchor must be one of/);
     await assert.rejects(planner.resolveTime({ date: '2026-11-26', anchor: 'arrive_home', offset: 9999 }), /offset/);
   });
 
-  it('resolve_time falls back to locations when there is no travel event; "집중" is not home', async () => {
+  it('resolve_time falls back to locations when there is no travel event; "Homework" is not home', async () => {
     const { planner, cal } = setup(THU_0826);
-    cal.add('집중 공부', '2026-11-28', '09:00', '11:00', { location: 'Lakeside 도서관' });
-    cal.add('저녁', '2026-11-28', '18:00', '19:00', { location: '집' });
+    cal.add('Homework', '2026-11-28', '09:00', '11:00', { location: 'Lakeside Library' });
+    cal.add('Dinner', '2026-11-28', '18:00', '19:00', { location: 'Home' });
     const r = await planner.resolveTime({ date: '2026-11-28', anchor: 'arrive_home' });
-    assert.deepEqual([r.time, r.basis, r.source?.title], ['18:00', 'location', '저녁']);
+    assert.deepEqual([r.time, r.basis, r.source?.title], ['18:00', 'location', 'Dinner']);
     await assert.rejects(planner.resolveTime({ date: '2026-11-28', anchor: 'leave_home' }), (e: PlannerError) => e.code === 'not_found');
     const { planner: offline } = setup(THU_0826, false);
     await assert.rejects(offline.resolveTime({ date: '2026-11-26', anchor: 'arrive_home' }), (e: PlannerError) => e.code === 'calendar_not_connected');
@@ -1272,11 +1272,11 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
   it('remind_at: one message at the exact time (anchor or given), alone, once; late ones say so; cancel keeps the record', async () => {
     const { planner, cal, sent, jobs, setClock, db } = setup(THU_0826);
     realDay(cal);
-    cal.add('간식', '2026-11-26', '20:30', '20:40', { category: 'routine' }); // would be bundled / quiet as a calendar event
-    await planner.updateSettings({ quietEvents: ['샤워', '간식'] }, 'hermes');
-    const alarm = await planner.addAlarm({ date: '2026-11-26', anchor: 'arrive_home', text: '가방에 손잡이 달라고' }, 'hermes');
-    assert.deepEqual([alarm.time, alarm.status, alarm.anchor?.source?.title], ['20:30', 'pending', '이동 → 집 (10번)']);
-    assert.equal((await planner.addAlarm({ date: '2026-11-26', time: '20:30', text: '가방에 손잡이 달라고' }, 'hermes')).duplicate, true, 'a retried call adds nothing');
+    cal.add('Snack', '2026-11-26', '20:30', '20:40', { category: 'routine' }); // would be bundled / quiet as a calendar event
+    await planner.updateSettings({ quietEvents: ['Shower', 'Snack'] }, 'hermes');
+    const alarm = await planner.addAlarm({ date: '2026-11-26', anchor: 'arrive_home', text: 'Put the handle on the bag' }, 'hermes');
+    assert.deepEqual([alarm.time, alarm.status, alarm.anchor?.source?.title], ['20:30', 'pending', 'Travel → Home (bus 10)']);
+    assert.equal((await planner.addAlarm({ date: '2026-11-26', time: '20:30', text: 'Put the handle on the bag' }, 'hermes')).duplicate, true, 'a retried call adds nothing');
     assert.equal(cal.events.size, 9, 'no calendar event');
     await assert.rejects(planner.addAlarm({ date: '2026-11-26', time: '07:00', text: 'x' }, 'hermes'), (e: PlannerError) => e.code === 'past_time');
     await assert.rejects(planner.addAlarm({ date: '2026-11-26', time: '21:00', anchor: 'arrive_home', text: 'x' }, 'hermes'), /either time/);
@@ -1291,11 +1291,11 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
     const alarms = sent.filter((e) => e.type === 'alarm');
     assert.equal(alarms.length, 1, 'once');
     assert.ok(alarms[0].type === 'alarm');
-    assert.deepEqual(alarms[0].alarm, { text: '가방에 손잡이 달라고', date: '2026-11-26', time: '20:30', at: toInstant('2026-11-26', '20:30', TZ).toISOString() });
+    assert.deepEqual(alarms[0].alarm, { text: 'Put the handle on the bag', date: '2026-11-26', time: '20:30', at: toInstant('2026-11-26', '20:30', TZ).toISOString() });
     assert.equal(planner.alarms('all')[0].status, 'sent');
 
     // the planner was down at 21:45: sent when it runs again, marked late
-    const missed = await planner.addAlarm({ date: '2026-11-26', time: '21:45', text: '약 먹기' }, 'hermes');
+    const missed = await planner.addAlarm({ date: '2026-11-26', time: '21:45', text: 'Water the plants' }, 'hermes');
     setClock(toInstant('2026-11-26', '22:02', TZ).getTime());
     await jobs.tick();
     const late = sent.filter((e) => e.type === 'alarm').at(-1)!;
@@ -1303,9 +1303,9 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
     assert.equal(planner.alarms('all').find((a) => a.id === missed.id)!.lateMinutes, 17);
 
     // cancel: only pending; the row stays
-    const later = await planner.addAlarm({ date: '2026-11-27', time: '08:00', text: '도시락' }, 'hermes');
+    const later = await planner.addAlarm({ date: '2026-11-27', time: '08:00', text: 'Lunch box' }, 'hermes');
     assert.equal(planner.alarms().length, 1);
-    assert.equal(planner.cancelAlarm(later.id, { reason: '주인이 취소' }, 'hermes').status, 'cancelled');
+    assert.equal(planner.cancelAlarm(later.id, { reason: 'cancelled by the owner' }, 'hermes').status, 'cancelled');
     assert.throws(() => planner.cancelAlarm(later.id, {}, 'hermes'), /only a pending/);
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM alarms').get() as { n: number }).n, 3, 'never deleted');
     const log = planner.changes(50).filter((c) => c.entity === 'alarm').map((c) => c.action);
@@ -1318,7 +1318,7 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
     const failing = new Jobs(db, planner, async () => {
       throw mode === 'down' ? new NotifyError(0, 'Notifier unreachable') : new NotifyError(400, 'type must be one of plan, reminder');
     }, silent, () => THU_0826 + 10 * 60_000);
-    await planner.addAlarm({ date: '2026-11-26', time: '08:30', text: '출발' }, 'hermes');
+    await planner.addAlarm({ date: '2026-11-26', time: '08:30', text: 'Leave now' }, 'hermes');
     setClock(THU_0826 + 10 * 60_000);
     await failing.tick();
     assert.equal(planner.alarms()[0].status, 'pending', 'unreachable: retried next tick');
@@ -1331,8 +1331,8 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
   it('replace returns the change id of each removal; restore puts the event back exactly, once', async () => {
     const { planner, cal } = setup(THU_0826);
     const showerId = realDay(cal);
-    const added = await planner.addEvent({ title: '가방에 손집이 달라고', date: '2026-11-26', start: '21:00', end: '21:05', category: 'personal', replace: true }, 'hermes');
-    assert.equal(added.replaced[0].title, '샤워·저녁');
+    const added = await planner.addEvent({ title: 'Put the handle on the bag', date: '2026-11-26', start: '21:00', end: '21:05', category: 'personal', replace: true }, 'hermes');
+    assert.equal(added.replaced[0].title, 'Shower & dinner');
     const changeId = added.replaced[0].changeId!;
     assert.ok(Number.isInteger(changeId));
     assert.ok(!cal.events.has(showerId));
@@ -1340,13 +1340,13 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
     assert.deepEqual([removal.action, removal.entityId], ['remove', showerId]);
 
     const preview = await planner.restore(changeId, { dryRun: true }, 'hermes');
-    assert.deepEqual([preview.dryRun, preview.title, preview.overlaps.map((o) => o.title)], [true, '샤워·저녁', ['가방에 손집이 달라고']]);
+    assert.deepEqual([preview.dryRun, preview.title, preview.overlaps.map((o) => o.title)], [true, 'Shower & dinner', ['Put the handle on the bag']]);
     const size = cal.events.size;
     const restored = await planner.restore(changeId, {}, 'hermes');
     assert.equal(cal.events.size, size + 1);
     const back = cal.events.get(restored.id!)!;
     assert.deepEqual([back.summary, back.location, back.description, back.category, localParts(new Date(back.start!), TZ).time, localParts(new Date(back.end!), TZ).time],
-      ['샤워·저녁', '집', '샤워 30분 + 저녁', 'routine', '20:30', '21:30']);
+      ['Shower & dinner', 'Home', 'Shower 30 min + dinner', 'routine', '20:30', '21:30']);
     const log = planner.changes(3).find((c) => c.action === 'restore')!;
     assert.deepEqual([(log.detail as any).sourceChange, (log.detail as any).sourceEventId], [changeId, showerId]);
     await assert.rejects(planner.restore(changeId, {}, 'hermes'), (e: PlannerError) => e.code === 'already_restored');
@@ -1377,10 +1377,10 @@ describe('Incident 2026-11-26 08:26 (도착 시간 알림 → 지어낸 21:00, �
     try {
       const r = (await (await fetch(`${base}/time/resolve?date=2026-11-26&anchor=arrive_home`, { headers })).json()) as any;
       assert.equal(r.time, '20:30');
-      assert.equal((await fetch(`${base}/time/resolve?date=2026-11-26&anchor=before&event=${encodeURIComponent('샤워')}&offset=-5`, { headers }).then((x) => x.json()) as any).time, '20:25');
-      assert.equal((await fetch(`${base}/time/resolve?date=2026-11-26&anchor=after&event=${encodeURIComponent('이동')}`, { headers })).status, 409);
+      assert.equal((await fetch(`${base}/time/resolve?date=2026-11-26&anchor=before&event=${encodeURIComponent('shower')}&offset=-5`, { headers }).then((x) => x.json()) as any).time, '20:25');
+      assert.equal((await fetch(`${base}/time/resolve?date=2026-11-26&anchor=after&event=${encodeURIComponent('travel')}`, { headers })).status, 409);
       assert.equal((await fetch(`${base}/time/resolve?date=2026-11-26&anchor=x`, { headers })).status, 400);
-      const created = await post('/alarms', { date: '2026-11-26', anchor: 'arrive_home', text: '가방' });
+      const created = await post('/alarms', { date: '2026-11-26', anchor: 'arrive_home', text: 'Bag' });
       assert.equal(created.status, 200);
       const alarm = ((await created.json()) as any).alarm;
       assert.equal(((await (await fetch(`${base}/alarms`, { headers })).json()) as any).alarms.length, 1);
@@ -1405,14 +1405,14 @@ function toMin(t: string): number {
 }
 
 describe('Reality changed (2026-11-26)', () => {
-  /** Thursday 2026-11-26 13:57 Toronto (18:57 UTC): the owner's message "northgate에서 lakeside 돌아오는게 40분이 아닌 50분이 걸려". */
+  /** Thursday 2026-11-26 13:57 Toronto (18:57 UTC): "the trip back from Northgate takes 50 minutes, not 40". */
   const THU_1357 = toInstant('2026-11-26', '13:57', TZ).getTime();
   const D = '2026-11-26';
   const LIVE = {
-    homePlace: '집',
-    places: [{ name: '집', match: ['집'] }, { name: 'Lakeside', match: ['Lakeside', 'Library', 'Main Gym', '도서관', '헬스장'] }, { name: 'Northgate', match: ['Northgate', 'Room AA'] }],
-    travel: [{ from: '집', to: 'Lakeside', minutes: 40 }, { from: '집', to: 'Northgate', minutes: 90 }, { from: 'Northgate', to: 'Lakeside', minutes: 40 }],
-    protectedEvents: ['exam', 'test', '시험', '기말', 'ART147'],
+    homePlace: 'Home',
+    places: [{ name: 'Home', match: ['home'] }, { name: 'Lakeside', match: ['Lakeside', 'Library', 'Main Gym'] }, { name: 'Northgate', match: ['Northgate', 'Room AA'] }],
+    travel: [{ from: 'Home', to: 'Lakeside', minutes: 40 }, { from: 'Home', to: 'Northgate', minutes: 90 }, { from: 'Northgate', to: 'Lakeside', minutes: 40 }],
+    protectedEvents: ['exam', 'test', 'midterm', 'ART147'],
     lastBus: { weekday: '01:22', saturday: '22:00', sunday: '21:40' },
   };
   /** The owner's real 2026-11-26 from the final-exam plan (Hermes state.db message 1031), title -> id. */
@@ -1420,23 +1420,23 @@ describe('Reality changed (2026-11-26)', () => {
     const ids: Record<string, string> = {};
     const add = (title: string, start: string, end: string, extra: Partial<CalendarEvent>) => (ids[title] = cal.add(title, D, start, end, extra));
     cal.add('Due (by this day): Art Technical Test', D, '00:00', '00:00', { allDay: true, date: D, endDate: '2026-11-27', start: null, end: null, category: 'deadline', deadlineTodoId: 't1' });
-    add('기상·준비·아침', '06:00', '07:00', { location: '집', category: 'routine' });
-    add('LeetCode 1문제 (집)', '07:00', '07:30', { location: '집', category: 'task' });
-    add('이동 → Northgate Main · 뉴스 퀘스트', '07:30', '09:00', { category: 'routine' });
+    add('Wake up & breakfast', '06:00', '07:00', { location: 'Home', category: 'routine' });
+    add('LeetCode problem (home)', '07:00', '07:30', { location: 'Home', category: 'task' });
+    add('Travel → Northgate Main · News', '07:30', '09:00', { category: 'routine' });
     add('ART147H5 PRA0101 (Thu)', '09:00', '12:00', { location: 'Room AA02', category: 'class', recurringEventId: 'fasseries' });
-    add('이동 Northgate → Lakeside', '12:00', '12:40', { category: 'routine' });
-    add('점심 (밀프렙)', '12:40', '13:10', { category: 'routine' });
-    add('S1 · STA301 진단 ① 1장·3장', '13:10', '14:25', { location: 'Lakeside 도서관', category: 'study' });
+    add('Travel Northgate → Lakeside', '12:00', '12:40', { category: 'routine' });
+    add('Lunch (meal prep)', '12:40', '13:10', { category: 'routine' });
+    add('S1 · STA301 diagnostic 1: ch. 1, 3', '13:10', '14:25', { location: 'Lakeside Library', category: 'study' });
     add('STA301H5 LEC0101 (Thu)', '14:00', '15:00', { location: 'Room 150', category: 'class', recurringEventId: 'staseries' });
-    add('메일 정리: 확인 + 답장 2통', '14:25', '14:55', { category: 'task' });
-    add('C1 · CSC301 진단', '14:55', '16:10', { location: 'Lakeside 도서관', category: 'study' });
-    add('간식 (그릭요거트·쉐이크+크레아틴)', '16:10', '16:25', { category: 'routine' });
-    add('T1 · CSC302 진단', '16:25', '17:40', { location: 'Lakeside 도서관', category: 'study' });
-    add('운동: 밀기', '17:40', '19:50', { location: 'Lakeside 헬스장', category: 'routine' });
-    add('이동 → 집 (10번)', '19:50', '20:30', { category: 'routine' });
-    add('샤워·저녁', '20:30', '21:30', { location: '집', category: 'routine' });
-    add('MAT301 미니 (대화형)', '21:30', '22:00', { location: '집', category: 'study' });
-    add('일기 + 오늘 배운 것 3줄 요약 + Kelly 보고', '22:00', '22:15', { location: '집', category: 'personal' });
+    add('Mail: check + 2 replies', '14:25', '14:55', { category: 'task' });
+    add('C1 · CSC301 diagnostic', '14:55', '16:10', { location: 'Lakeside Library', category: 'study' });
+    add('Snack (yogurt)', '16:10', '16:25', { category: 'routine' });
+    add('T1 · CSC302 diagnostic', '16:25', '17:40', { location: 'Lakeside Library', category: 'study' });
+    add('Workout: push', '17:40', '19:50', { location: 'Lakeside Gym', category: 'routine' });
+    add('Travel → Home (bus 10)', '19:50', '20:30', { category: 'routine' });
+    add('Shower & dinner', '20:30', '21:30', { location: 'Home', category: 'routine' });
+    add('MAT301 mini (interactive)', '21:30', '22:00', { location: 'Home', category: 'study' });
+    add('Journal + daily report', '22:00', '22:15', { location: 'Home', category: 'personal' });
     return ids;
   }
   const times = (cal: FakeCalendar, id: string) => {
@@ -1453,37 +1453,37 @@ describe('Reality changed (2026-11-26)', () => {
   it("failure 1: Kelly's one-item travel list with invented names merges into the table; unknown names are refused", async () => {
     const { planner } = await ready();
     const s = planner.updateSettings({ travel: [{ from: 'Northgate Main Campus', to: 'Lakeside Campus', minutes: 50 }] }, 'hermes');
-    assert.deepEqual(s.travel, [{ from: '집', to: 'Lakeside', minutes: 40 }, { from: '집', to: 'Northgate', minutes: 90 }, { from: 'Northgate', to: 'Lakeside', minutes: 50 }]);
+    assert.deepEqual(s.travel, [{ from: 'Home', to: 'Lakeside', minutes: 40 }, { from: 'Home', to: 'Northgate', minutes: 90 }, { from: 'Northgate', to: 'Lakeside', minutes: 50 }]);
     const log = planner.changes(1)[0];
     assert.equal((log.detail as any).merged, true);
     assert.equal((log.detail as any).before.travel.length, 3, 'before -> after of the whole list is logged');
     assert.throws(() => planner.updateSettings({ travel: [{ from: 'Riverton', to: 'Lakeside', minutes: 30 }] }, 'hermes'),
-      (e: PlannerError) => e.code === 'unknown_place' && /Known places: 집, Lakeside, Northgate/.test(e.message));
+      (e: PlannerError) => e.code === 'unknown_place' && /Known places: Home, Lakeside, Northgate/.test(e.message));
     assert.equal(planner.settings().travel.length, 3, 'nothing changed by the refused call');
     // a place merges by name; operators (system) still replace the list
     assert.equal(planner.updateSettings({ places: [{ name: 'Lakeside', match: ['Deerfield'] }] }, 'hermes').places.find((p) => p.name === 'Lakeside')!.match.at(-1), 'Deerfield');
-    assert.equal(planner.updateSettings({ travel: [{ from: '집', to: 'Lakeside', minutes: 40 }] }, 'system').travel.length, 1);
+    assert.equal(planner.updateSettings({ travel: [{ from: 'Home', to: 'Lakeside', minutes: 40 }] }, 'system').travel.length, 1);
   });
 
-  it('"50분이 걸려 오늘하고 이후 일정 수정해줘": travel_set + apply changes the trips and moves what follows, one batch; undo puts all back', async () => {
+  it('"it takes 50 minutes, fix today and later": travel_set + apply changes the trips and moves what follows, one batch; undo puts all back', async () => {
     const { planner, cal, ids } = await ready();
-    const later = cal.add('이동 Northgate → Lakeside', '2026-11-30', '12:00', '12:40', { category: 'routine' });
-    const laterLunch = cal.add('점심', '2026-11-30', '12:40', '13:10', { category: 'routine' });
+    const later = cal.add('Travel Northgate → Lakeside', '2026-11-30', '12:00', '12:40', { category: 'routine' });
+    const laterLunch = cal.add('Lunch', '2026-11-30', '12:40', '13:10', { category: 'routine' });
     const out = await planner.travelSet({ from: 'Northgate Main Campus', to: 'Lakeside Campus', minutes: 50, apply: true }, 'hermes');
     assert.deepEqual([out.from, out.to, out.before, out.settingsChanged], ['Northgate', 'Lakeside', 40, true]);
     assert.deepEqual(out.affected.map((c) => `${c.date} ${c.from.start}-${c.from.end}->${c.to.end}`), ['2026-11-26 12:00-12:40->12:50', '2026-11-30 12:00-12:40->12:50']);
     const expected: Record<string, string> = {
-      '이동 Northgate → Lakeside': '12:00-12:50', '점심 (밀프렙)': '12:40-13:10' /* already over: kept */, 'S1 · STA301 진단 ① 1장·3장': '13:10-14:35' /* in progress */,
-      'STA301H5 LEC0101 (Thu)': '14:00-15:00', '메일 정리: 확인 + 답장 2통': '14:35-15:05', 'C1 · CSC301 진단': '15:05-16:20',
-      '간식 (그릭요거트·쉐이크+크레아틴)': '16:20-16:35', 'T1 · CSC302 진단': '16:35-17:50', '운동: 밀기': '17:50-20:00', '이동 → 집 (10번)': '20:00-20:40',
-      '샤워·저녁': '20:40-21:40', 'MAT301 미니 (대화형)': '21:40-22:10', '일기 + 오늘 배운 것 3줄 요약 + Kelly 보고': '22:10-22:25',
-      'ART147H5 PRA0101 (Thu)': '09:00-12:00', '이동 → Northgate Main · 뉴스 퀘스트': '07:30-09:00',
+      'Travel Northgate → Lakeside': '12:00-12:50', 'Lunch (meal prep)': '12:40-13:10' /* already over: kept */, 'S1 · STA301 diagnostic 1: ch. 1, 3': '13:10-14:35' /* in progress */,
+      'STA301H5 LEC0101 (Thu)': '14:00-15:00', 'Mail: check + 2 replies': '14:35-15:05', 'C1 · CSC301 diagnostic': '15:05-16:20',
+      'Snack (yogurt)': '16:20-16:35', 'T1 · CSC302 diagnostic': '16:35-17:50', 'Workout: push': '17:50-20:00', 'Travel → Home (bus 10)': '20:00-20:40',
+      'Shower & dinner': '20:40-21:40', 'MAT301 mini (interactive)': '21:40-22:10', 'Journal + daily report': '22:10-22:25',
+      'ART147H5 PRA0101 (Thu)': '09:00-12:00', 'Travel → Northgate Main · News': '07:30-09:00',
     };
     for (const [title, want] of Object.entries(expected)) assert.equal(times(cal, ids[title]), want, title);
     assert.equal(times(cal, later), '12:00-12:50');
     assert.equal(times(cal, laterLunch), '12:50-13:20');
     const applied = out.applied!;
-    assert.deepEqual(applied.kept.map((k) => k.title), ['점심 (밀프렙)']);
+    assert.deepEqual(applied.kept.map((k) => k.title), ['Lunch (meal prep)']);
     assert.equal(applied.changes.find((c) => c.title.startsWith('S1'))!.how, 'extended');
     assert.equal(planner.settings().travel.find((t) => t.from === 'Northgate')!.minutes, 50);
     // every change is in change_log with the same batch, plus the summary row
@@ -1492,14 +1492,14 @@ describe('Reality changed (2026-11-26)', () => {
     assert.equal(rows.filter((r) => r.entity === 'event' && r.action === 'update').length, applied.changes.length);
     assert.ok(rows.some((r) => r.entity === 'settings'));
     assert.ok(rows.some((r) => r.entity === 'batch' && r.action === 'travel_apply'));
-    const one = rows.find((r) => r.entityId === ids['운동: 밀기'])!.detail as any;
+    const one = rows.find((r) => r.entityId === ids['Workout: push'])!.detail as any;
     assert.deepEqual([one.before.timing.start, one.after.timing.start, one.via], ['17:40', '17:50', 'travel_apply']);
 
-    // "되돌려줘": the latest batch goes back as it was, settings included; a second undo of it does nothing
+    // "undo that": the latest batch goes back as it was, settings included; a second undo of it does nothing
     const undone = await planner.undo({}, 'hermes');
     assert.equal(undone.target, `batch ${batch} (latest)`);
     assert.equal(undone.skipped.length, 0, JSON.stringify(undone.skipped));
-    for (const [title, want] of [['운동: 밀기', '17:40-19:50'], ['이동 Northgate → Lakeside', '12:00-12:40'], ['S1 · STA301 진단 ① 1장·3장', '13:10-14:25']]) assert.equal(times(cal, ids[title]), want, title);
+    for (const [title, want] of [['Workout: push', '17:40-19:50'], ['Travel Northgate → Lakeside', '12:00-12:40'], ['S1 · STA301 diagnostic 1: ch. 1, 3', '13:10-14:25']]) assert.equal(times(cal, ids[title]), want, title);
     assert.equal(times(cal, laterLunch), '12:40-13:10');
     assert.equal(planner.settings().travel.find((t) => t.from === 'Northgate')!.minutes, 40);
     const again = await planner.undo({ batch }, 'hermes');
@@ -1510,63 +1510,63 @@ describe('Reality changed (2026-11-26)', () => {
 
   it('failure 2: block_update args on a calendar EVENT id work as item_update, and the rest of the day follows', async () => {
     const { planner, cal, ids } = await ready();
-    const out = await planner.updateItem(ids['이동 Northgate → Lakeside'], { date: D, start: '12:00', end: '12:50' }, 'hermes');
+    const out = await planner.updateItem(ids['Travel Northgate → Lakeside'], { date: D, start: '12:00', end: '12:50' }, 'hermes');
     assert.equal(out.kind, 'event');
     assert.equal(out.changes[0].how, 'changed');
-    assert.equal(times(cal, ids['C1 · CSC301 진단']), '15:05-16:20');
+    assert.equal(times(cal, ids['C1 · CSC301 diagnostic']), '15:05-16:20');
     // a plan block id works the same way
-    const block = planner.addBlock({ date: '2026-11-27', start: '10:00', end: '11:00', title: 'S2 복습', category: 'study' }, 'hermes');
-    const next = planner.addBlock({ date: '2026-11-27', start: '11:00', end: '12:00', title: 'S3 복습', category: 'study' }, 'hermes');
+    const block = planner.addBlock({ date: '2026-11-27', start: '10:00', end: '11:00', title: 'S2 review', category: 'study' }, 'hermes');
+    const next = planner.addBlock({ date: '2026-11-27', start: '11:00', end: '12:00', title: 'S3 review', category: 'study' }, 'hermes');
     const moved = await planner.updateItem(block.id, { extendMinutes: 15 }, 'hermes');
-    assert.deepEqual(moved.changes.map((c) => `${c.title} ${c.to.start}-${c.to.end} ${c.how}`), ['S2 복습 10:00-11:15 changed', 'S3 복습 11:15-12:15 moved']);
+    assert.deepEqual(moved.changes.map((c) => `${c.title} ${c.to.start}-${c.to.end} ${c.how}`), ['S2 review 10:00-11:15 changed', 'S3 review 11:15-12:15 moved']);
     assert.equal((await planner.day('2026-11-27')).blocks.find((b) => b.id === next.id)!.start, '11:15');
     // ids that are neither: a clear 404, never a guess
     await assert.rejects(planner.updateItem('nosuchid123', { end: '12:00' }, 'hermes'), (e: PlannerError) => e.status === 404 && /Call day/.test(e.message));
   });
 
-  it('"점심시간은 30분이야, 적용해줘": retime every 점심 ahead, then reflow each day; past and fixed ones are left', async () => {
+  it('"my lunch is 30 minutes, apply it": retime every lunch ahead, then reflow each day; past and fixed ones are left', async () => {
     const { planner, cal, ids } = await ready();
-    const fri = cal.add('점심', '2026-11-27', '12:00', '13:00', { category: 'routine' });
-    const friStudy = cal.add('공부', '2026-11-27', '13:00', '14:00', { category: 'study' });
-    const sat = cal.add('점심 (밀프렙)', '2026-11-28', '12:00', '12:20', { category: 'routine' });
-    const satNext = cal.add('산책', '2026-11-28', '12:20', '13:00', { category: 'personal' });
-    const out = await planner.retimeMatching({ words: ['점심'], minutes: 30 }, 'hermes');
+    const fri = cal.add('Lunch', '2026-11-27', '12:00', '13:00', { category: 'routine' });
+    const friStudy = cal.add('Study', '2026-11-27', '13:00', '14:00', { category: 'study' });
+    const sat = cal.add('Lunch (meal prep)', '2026-11-28', '12:00', '12:20', { category: 'routine' });
+    const satNext = cal.add('Walk', '2026-11-28', '12:20', '13:00', { category: 'personal' });
+    const out = await planner.retimeMatching({ words: ['lunch'], minutes: 30 }, 'hermes');
     assert.equal(times(cal, fri), '12:00-12:30');
     assert.equal(times(cal, friStudy), '13:00-14:00', 'a shorter lunch pulls nothing earlier');
     assert.equal(times(cal, sat), '12:00-12:30');
     assert.equal(times(cal, satNext), '12:30-13:10', 'a longer lunch moves what follows');
-    assert.equal(times(cal, ids['점심 (밀프렙)']), '12:40-13:10', "today's lunch is over");
+    assert.equal(times(cal, ids['Lunch (meal prep)']), '12:40-13:10', "today's lunch is over");
     assert.ok(out.skipped.some((x) => x.date === D && x.reason === 'started'));
     assert.ok(out.batch);
     assert.equal(out.changes.length, 3);
-    const dry = await planner.retimeMatching({ words: ['점심'], minutes: 45, dryRun: true }, 'hermes');
+    const dry = await planner.retimeMatching({ words: ['lunch'], minutes: 45, dryRun: true }, 'hermes');
     assert.equal(dry.dryRun, true);
     assert.equal(times(cal, fri), '12:00-12:30', 'dry run writes nothing');
   });
 
-  it('never past sleepStart, around protected events, and "9시부터 70분 늦어" from a point in time', async () => {
+  it('never past sleepStart, around protected events, and "70 minutes late from 9" from a point in time', async () => {
     const { planner, cal } = await ready(toInstant('2026-11-27', '08:00', TZ).getTime());
     const F = '2026-11-28';
-    const a = cal.add('복습 A', F, '13:00', '14:00', { category: 'study' });
-    const b = cal.add('복습 B', F, '14:00', '15:00', { category: 'study' });
+    const a = cal.add('Review A', F, '13:00', '14:00', { category: 'study' });
+    const b = cal.add('Review B', F, '14:00', '15:00', { category: 'study' });
     cal.add('STA301 Final Exam', F, '15:00', '17:00', { category: 'class' });
-    const late = cal.add('정리', F, '22:30', '23:00', { category: 'routine' });
-    const lateStudy = cal.add('오답 노트', F, '21:30', '22:30', { category: 'study' });
+    const late = cal.add('Tidy up', F, '22:30', '23:00', { category: 'routine' });
+    const lateStudy = cal.add('Mistake notes', F, '21:30', '22:30', { category: 'study' });
     const r = await planner.updateItem(a, { extendMinutes: 30 }, 'hermes');
     assert.equal(times(cal, b), '14:30-15:00', 'study is shortened to end at the exam (not moved over it)');
-    assert.equal(r.changes.find((c) => c.title === '복습 B')!.how, 'shrunk');
+    assert.equal(r.changes.find((c) => c.title === 'Review B')!.how, 'shrunk');
     const view = await planner.reflowDay({ date: F, at: '21:00', extendMinutes: 70 }, 'hermes');
     assert.equal(times(cal, lateStudy), '22:10-23:00', 'shrunk to sleepStart 23:00');
     assert.equal(times(cal, late), '22:30-23:00', 'a routine that would pass 23:00 stays and is reported');
-    assert.deepEqual(view.notFitted.map((n) => n.title), ['정리']);
+    assert.deepEqual(view.notFitted.map((n) => n.title), ['Tidy up']);
     await assert.rejects(planner.reflowDay({ date: '2026-11-20', at: '10:00', extendMinutes: 10 }, 'hermes'), (e: PlannerError) => e.code === 'past_time');
   });
 
   it('notes keep their line breaks (up to 4000 characters), titles stay one line', async () => {
     const { planner, cal } = await ready();
-    const ev = await planner.addEvent({ title: '세션\n준비', date: '2026-11-27', start: '10:00', end: '11:00', category: 'personal', notes: '1. 열기\r\n2. 붙여넣기\u0007\r3. 실행   \n' }, 'hermes');
-    assert.equal(cal.events.get(ev.id)!.description, '1. 열기\n2. 붙여넣기\n3. 실행');
-    assert.equal(cal.events.get(ev.id)!.summary, '세션 준비');
+    const ev = await planner.addEvent({ title: 'Session\nprep', date: '2026-11-27', start: '10:00', end: '11:00', category: 'personal', notes: '1. open\r\n2. paste\u0007\r3. run   \n' }, 'hermes');
+    assert.equal(cal.events.get(ev.id)!.description, '1. open\n2. paste\n3. run');
+    assert.equal(cal.events.get(ev.id)!.summary, 'Session prep');
     await planner.updateEvent(ev.id, { notes: 'a\n'.repeat(1999) + 'b' }, 'hermes');
     assert.equal(cal.events.get(ev.id)!.description!.split('\n').length, 2000);
     await assert.rejects(planner.updateEvent(ev.id, { notes: 'x'.repeat(4001) }, 'hermes'), /longer than 4000/);
@@ -1582,11 +1582,11 @@ describe('Reality changed (2026-11-26)', () => {
     const headers = { 'X-Planner-Key': 'k'.repeat(40), 'Content-Type': 'application/json' };
     const post = (path: string, body: unknown = {}) => fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
     try {
-      const item = await post(`/items/${ids['이동 Northgate → Lakeside']}/update`, { minutes: 50, dryRun: true });
+      const item = await post(`/items/${ids['Travel Northgate → Lakeside']}/update`, { minutes: 50, dryRun: true });
       assert.equal(item.status, 200);
       assert.equal(((await item.json()) as any).changes.length, 11);
-      assert.equal((await post('/reflow', { date: D, itemId: ids['운동: 밀기'], extendMinutes: 10, dryRun: true })).status, 200);
-      assert.equal((await post('/items/retime', { words: ['점심'], minutes: 30, dryRun: true })).status, 200);
+      assert.equal((await post('/reflow', { date: D, itemId: ids['Workout: push'], extendMinutes: 10, dryRun: true })).status, 200);
+      assert.equal((await post('/items/retime', { words: ['lunch'], minutes: 30, dryRun: true })).status, 200);
       const travel = await post('/travel', { from: 'Northgate', to: 'Lakeside', minutes: 50 });
       assert.equal(travel.status, 200);
       assert.equal(((await travel.json()) as any).affected.length, 1);

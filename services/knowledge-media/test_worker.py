@@ -20,7 +20,7 @@ Lecture starts here.
         self.assertEqual(vtt_lines(vtt, 600.4), ["[00:10:01] Lecture starts here."])
         text = bounded_text("a" * (MAX_TEXT + 50))
         self.assertLessEqual(len(text), MAX_TEXT)
-        self.assertIn("생략", text)
+        self.assertIn("left out", text)
 
     def test_only_hash_named_blobs_are_accepted_and_speech_waits_for_a_model(self):
         with tempfile.TemporaryDirectory() as directory:

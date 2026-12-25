@@ -6,7 +6,7 @@ import { learning } from '@/lib/learning';
 import { IDEA_PRIORITIES, type LearningStatus } from '@/lib/learning-types';
 import { deadlineState, todayIso } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,8 @@ const value = <T,>(r: PromiseSettledResult<T>, fallback: T): T => (r.status === 
  * (roadmap progress, verified mastery, study time, freshness) - never one combined score.
  */
 export default async function LearningOverview({ searchParams }: { searchParams: SP }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const o = t.learnOverview;
   let status: LearningStatus;
   try {

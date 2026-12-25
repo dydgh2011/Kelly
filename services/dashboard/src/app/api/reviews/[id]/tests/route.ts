@@ -1,7 +1,8 @@
 import { controller, ControllerError, SHA, UUID } from '@/lib/controller';
 import { reasonText } from '@/lib/publishing';
 import { backendMessage } from '@/components/ui';
-import { authorizePost, back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { authorizePost, back } from '@/lib/routes';
 import { audit } from '@/lib/server';
 
 /** Queues the project's admin-approved test commands for the reviewed commit (isolated test runner). */
@@ -10,7 +11,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const form = await req.formData();
   const session = await authorizePost(req, form, UUID.test(id) ? `/reviews/${id}` : '/reviews');
   if (session instanceof Response) return session;
-  const t = await routeT();
+  const t = en;
   if (!UUID.test(id)) return back('/reviews', { kind: 'error', text: t.flash.invalidTaskId });
   const headSha = String(form.get('headSha') ?? '');
   if (!SHA.test(headSha)) return back(`/reviews/${id}`, { kind: 'error', text: t.flash.invalidHeadSha });

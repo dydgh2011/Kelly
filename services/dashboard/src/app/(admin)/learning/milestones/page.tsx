@@ -5,7 +5,7 @@ import { learning } from '@/lib/learning';
 import type { Milestone, RoadmapNode, Roadmap, Rubric, Skill } from '@/lib/learning-types';
 import { deadlineState, statusView, todayIso } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 /** All milestones by roadmap, with weighted progress, deadlines (fixed vs suggested) and assignment counts. */
 export default async function MilestonesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.learnMilestones;
   const f = t.lf;
   const focus = one(sp.roadmapId);

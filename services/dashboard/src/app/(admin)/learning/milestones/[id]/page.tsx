@@ -7,14 +7,15 @@ import { learning, LearningError } from '@/lib/learning';
 import { ASSIGNMENT_KINDS, MILESTONE_STATUSES, type Assignment, type Milestone, type Roadmap, type Rubric, type RubricVersion, type Skill } from '@/lib/learning-types';
 import { statusView, todayIso } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export default async function MilestonePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.learnMilestones;
   const f = t.lf;
   if (!UUID.test(id)) notFound();

@@ -92,7 +92,7 @@ await new Promise((r) => setTimeout(r, 500));
 check('approve without checkbox does nothing', page.url() === before);
 await page.click('form[action$="/apply"] input[name=confirmed]');
 await submit('form[action$="/apply"] button[type=submit]');
-check('approved as v1', /버전 1을 승인/.test(flash()), flash());
+check('approved as v1', /Version 1 approved/i.test(flash()), flash());
 let t = await text();
 check('explorer lists hierarchy + prerequisites', t.includes('requires: JSX') && t.includes('3 node(s) · 1 prerequisite link(s)'));
 check('markup in titles shown as text', t.includes('<script>alert(1)</script>') && dialogs === 0);
@@ -121,11 +121,11 @@ await page.$eval('textarea[name=content]', (el) => {
 await submit('form[action$="/propose"] button[type=submit]');
 await page.click('form[action$="/apply"] input[name=confirmed]');
 await submit('form[action$="/apply"] button[type=submit]');
-check('approved as v2', /버전 2를 승인|버전 2을 승인/.test(flash()), flash());
+check('approved as v2', /Version 2 approved/i.test(flash()), flash());
 const restoreForm = 'form[action$="/restore"]';
 await page.click(`${restoreForm} input[name=confirmed]`);
 await submit(`${restoreForm} button[type=submit]`);
-check('restore creates a new version (v3)', /새 버전 3/.test(flash()), flash());
+check('restore creates a new version (v3)', /new version 3/i.test(flash()), flash());
 t = await text();
 check('version history kept (v3, v2, v1)', /v3[\s\S]*v2[\s\S]*v1/.test(t) && t.toLowerCase().includes('current version (v3)'));
 
@@ -140,7 +140,7 @@ check('AI draft without configuration: clear message, nothing stored', /PROVIDER
 // ideas
 await page.goto(`${BASE}/learning/ideas`, { waitUntil: 'networkidle0' });
 await fillForm('/api/learning/ideas/create', { text: `${tag} Learn WebGL 100%` });
-check('idea captured (not scheduled)', /자동으로 들어가지 않습니다/.test(flash()), flash());
+check('idea captured (not scheduled)', /not.*automatically|not scheduled/i.test(flash()), flash());
 await page.goto(`${BASE}/learning/ideas?q=${encodeURIComponent('WebGL 100%')}`, { waitUntil: 'networkidle0' });
 check('idea search finds it', (await text()).includes('Learn WebGL 100%'));
 const updateForm = await page.$eval('form[action^="/api/learning/ideas/"][action$="/update"]', (f) => f.getAttribute('action'));

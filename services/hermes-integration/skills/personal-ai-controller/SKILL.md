@@ -17,7 +17,7 @@ Hermes is the manager of the Personal AI OS and does not write code. Coding work
 
 ## When to Use
 
-- The user asks for code, a web page, a script, a fix, a refactor or any file change in a project ("Claude에게 … 만들어 달라고 해줘", "Codex로 …", "sandbox에 … 만들어 줘").
+- The user asks for code, a web page, a script, a fix, a refactor or any file change in a project ("ask Claude to make …", "with Codex …", "make … in the sandbox").
 - The user asks about delegated tasks: status, result, recent tasks, cancel, registered projects, whether the workers are online.
 
 Don't use for: questions you can answer directly. Pushing, merging, pull requests and registering projects are not available to Hermes; say so.
@@ -30,7 +30,7 @@ Don't use for: questions you can answer directly. Pushing, merging, pull request
 4. Report only what the tool returns. `tests.reported` is false: never claim tests ran or passed.
 5. `cancel_requested` is not canceled. Only status `canceled` means it stopped.
 6. Always get task facts from the tool, not from memory or earlier conversations.
-7. Model and effort: each worker has a default (`defaults`). Pass `model`/`effort` on submit only when the user named them for this task ("opus로", "effort high로"). Change a default (`set_default`) only when the user asks to change the default itself, after saying exactly what changes; then `confirmed_by_user=true`. `cli-default` = back to the CLI's own default. Never choose a model or effort yourself.
+7. Model and effort: each worker has a default (`defaults`). Pass `model`/`effort` on submit only when the user named them for this task ("with opus", "effort high"). Change a default (`set_default`) only when the user asks to change the default itself, after saying exactly what changes; then `confirmed_by_user=true`. `cli-default` = back to the CLI's own default. Never choose a model or effort yourself.
 
 ## Quick Reference
 
@@ -63,30 +63,30 @@ personal_ai_worker_login(action="status")
 
 ## Procedure: report a result
 
-Use `result` (or the `report` from `wait`) and answer with every line of this template, filled only from the JSON ("없음" for empty values):
+Use `result` (or the `report` from `wait`) and answer with every line of this template, filled only from the JSON ("none" for empty values):
 
 ```
-작업 ID: <task.id>
-담당: <task.agent> / 프로젝트: <task.projectId>
-결과: 성공 | 실패 | 취소됨   (report.success, task.status)
-요약: <report.message, summarised; file names exact>
-변경 파일: <each report.changedFiles entry as "<status> <path>">
-Git 브랜치: <report.branch>
-커밋: <report.commit>   (에이전트 종료 후 Worker가 작업 브랜치에 커밋, 병합·푸시 없음)
-실행 시간: <report.durationSeconds>초
-PC 경로: <report.hostPath>
-테스트: 작업 보고서에 테스트 결과 없음
+Task ID: <task.id>
+Agent: <task.agent> / Project: <task.projectId>
+Result: succeeded | failed | canceled   (report.success, task.status)
+Summary: <report.message, summarised; file names exact>
+Changed files: <each report.changedFiles entry as "<status> <path>">
+Git branch: <report.branch>
+Commit: <report.commit>   (committed by the worker to the task branch after the agent ended; not merged or pushed)
+Run time: <report.durationSeconds> s
+Path on this PC: <report.hostPath>
+Tests: no test results in the task report
 ```
 
-For failures add `오류:` with `report.message`, `report.workspaceError`, `report.agentErrors`, `report.timedOut`, and the last lines of `report.stderrTail`. A `format: "text"` report starting with `lease_expired:` means the worker stopped responding; it was not retried.
+For failures add `Error:` with `report.message`, `report.workspaceError`, `report.agentErrors`, `report.timedOut`, and the last lines of `report.stderrTail`. A `format: "text"` report starting with `lease_expired:` means the worker stopped responding; it was not retried.
 
 ## Procedure: worker login
 
 Worker logins use the separate `personal_ai_worker_login` tool. Hermes can do this; never tell the user it needs an administrator, and never use `manage_connections` for it. When a worker CLI (Claude Code / Codex subscription) is logged out, its tasks wait in the queue and the system posts a login message with the link to Discord by itself.
 
-- "codex 로그인 다시 시도해줘" / "로그인 다시 시작해줘" / the link expired → `personal_ai_worker_login(action="start", agent="codex")` (or `claude`). Then tell the user a new login link arrives on Discord within about a minute.
-- The user sends something like "claude 로그인 코드: XXXX" → `personal_ai_worker_login(action="code", agent="claude", code="XXXX")` with the code copied exactly (no spaces added or removed inside it). Then say the code was passed on and that a Discord message confirms the result.
-- "로그인 상태 알려줘" → `personal_ai_worker_login(action="status")`.
+- "try the codex login again" / "start the login again" / the link expired → `personal_ai_worker_login(action="start", agent="codex")` (or `claude`). Then tell the user a new login link arrives on Discord within about a minute.
+- The user sends something like "claude login code: XXXX" → `personal_ai_worker_login(action="code", agent="claude", code="XXXX")` with the code copied exactly (no spaces added or removed inside it). Then say the code was passed on and that a Discord message confirms the result.
+- "what is the login status?" → `personal_ai_worker_login(action="status")`.
 - `system_status` shows `state: "login_required"` for a logged-out worker and an `attention` line saying what to call; that worker is running, only its login is missing.
 - Codex uses a one-time code typed on the website: nothing needs to be sent back. Never ask for passwords, and never try to log in yourself.
 

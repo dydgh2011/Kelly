@@ -1,217 +1,216 @@
 # planner
 
-할 일(todo)과 하루 계획을 관리하는 서비스입니다. planner가 직접 만든 Google 캘린더 **Kelly** 하나에 모든 것을 넣습니다: 고정 일정(수업, 약속, 루틴, 생일), 확정한 계획 블록, 마감 표시. 사용자는 이 캘린더만 보고, 기존 캘린더들은 처음 한 번 가져오기(import)할 때만 읽습니다. Kelly 캘린더가 원본이라서, 사용자가 거기서 옮기거나 지운 계획 일정은 planner가 그대로 따라갑니다. LLM 없이 정해진 코드로만 동작하고, Hermes(Kelly)는 broker를 거쳐 정해진 도구(`personal_ai_planner`)로만 씁니다.
+Manages todos and the plan of each day. Everything goes into one Google calendar that the planner created itself, **Kelly**: fixed events (classes, appointments, routines, birthdays), confirmed plan blocks and deadline markers. The user looks at this calendar only; older calendars are read once for importing. The Kelly calendar is the original, so when the user moves or deletes a plan event there, the planner follows. It works with fixed code and without a language model, and Hermes (Kelly) uses it only through the broker with a fixed tool (`personal_ai_planner`).
 
-## 분류와 색
+## Categories and colours
 
-일정마다 분류가 하나 있고, planner가 그 분류의 Google 일정 색을 정합니다 (`src/google.ts`의 `CATEGORY_COLOR`, 한 곳에서만 정의).
+Every event has one category, and the planner sets the Google colour for it (`CATEGORY_COLOR` in `src/google.ts`, the only place where it is defined).
 
-| 분류 | 뜻 | 색 |
+| Category | Meaning | Colour |
 |---|---|---|
-| class | 수업·강의·학교 고정 일정 | 파랑 (Blueberry) |
-| study | 공부·과제 시간 (계획 블록) | 청록 (Peacock) |
-| task | 그 밖의 할 일 시간 (계획 블록) | 노랑 (Banana) |
-| deadline | 마감 표시 (종일, 할 일에서 자동) | 빨강 (Tomato) |
-| routine | 운동·식사 등 루틴 | 초록 (Sage) |
-| personal | 약속·개인 일정 | 보라 (Grape) |
-| birthday | 생일·기념일 | 분홍 (Flamingo) |
+| class | classes, lectures, fixed school events | blue (Blueberry) |
+| study | study and assignment time (plan blocks) | teal (Peacock) |
+| task | time for any other todo (plan blocks) | yellow (Banana) |
+| deadline | deadline marker (all day, made from a todo) | red (Tomato) |
+| routine | exercise, meals and other routines | green (Sage) |
+| personal | appointments and personal events | purple (Grape) |
+| birthday | birthdays and anniversaries | pink (Flamingo) |
 
-Discord 메시지에도 같은 색 점(🔵🩵🟡🔴🟢🟣🩷)이 붙습니다.
+Discord messages have dots in the same colours (🔵🩵🟡🔴🟢🟣🩷).
 
-## Google 권한 (최소)
+## Google permissions (as few as possible)
 
-- `calendar.app.created`: planner가 만든 캘린더(Kelly)만 쓰기. 기존 캘린더는 바꾸거나 지울 수 없습니다.
-- `calendar.calendarlist.readonly`, `calendar.events.readonly`: 기존 캘린더 목록과 일정 읽기 (처음 가져오기용).
+- `calendar.app.created`: writing only to calendars the planner created (Kelly). It cannot change or delete an existing calendar.
+- `calendar.calendarlist.readonly`, `calendar.events.readonly`: reading the list of existing calendars and their events (for the first import).
 
-## 기존 캘린더 = 참고 정보 (reference)
+## Existing calendars are reference only
 
-기존 캘린더는 관리되지 않아 현실과 다르거나 분류가 틀린 일정이 많습니다. 그래서 Kelly 캘린더로 그대로 복사하지 않습니다.
+Older calendars often hold events that no longer match reality or have the wrong category, so they are not copied into the Kelly calendar.
 
-- `reference_sync`: 고른 캘린더의 일정(기본 1년 전~1년 뒤)을 planner DB의 `reference_events`에 원본 그대로 저장합니다. 다시 실행하면 갱신되고 중복되지 않습니다. Kelly 캘린더에는 아무것도 쓰지 않습니다.
-- `reference_search`: 캘린더·제목 단어·날짜·반복 여부로 찾아 봅니다. 사용자를 이해하고 시안을 만들 때 참고합니다.
+- `reference_sync`: stores the events of the chosen calendars (one year back to one year ahead by default) unchanged in `reference_events` in the planner's database. Running it again updates them without duplicates. It writes nothing to the Kelly calendar.
+- `reference_search`: searches by calendar, words in the title, date and repetition, as background for a proposal.
 
-## 시안 (proposals)
+## Proposals
 
-고정 일정(수업, 루틴, 약속 등)은 Kelly가 시안을 만들고 사용자가 고르고 고치는 방식으로 다시 세웁니다.
+Fixed events (classes, routines, appointments) are built again from proposals that Kelly makes and the user picks from and edits.
 
-1. `proposal_create`: 이름 붙은 시안(A, B, ...)과 항목들. 항목마다 event_add와 같은 검사를 거치고, 서로 겹치는 항목은 `[주의]`로 표시됩니다.
-2. `proposal_edit`: 항목 고치기(`update_items`), 빼기(`remove_items`), 더하기(`add_items`).
-3. `proposal_apply` (사용자 OK 필요): 고른 항목만 Kelly 캘린더에 씁니다. 쓴 항목은 ✅로 표시되고 더는 시안에서 고칠 수 없습니다(그 뒤에는 event_update).
-4. `proposal_discard`: 고르지 않은 시안을 버립니다.
+1. `proposal_create`: a named proposal (A, B, ...) with its items. Each item goes through the same checks as event_add, and items that overlap get a note.
+2. `proposal_edit`: change items (`update_items`), remove them (`remove_items`) or add some (`add_items`).
+3. `proposal_apply` (needs the user's OK): writes only the chosen items to the Kelly calendar. A written item is marked ✅ and can no longer be changed in the proposal (use event_update from then on).
+4. `proposal_discard`: throws away a proposal that was not chosen.
 
-### 시안 검사 (`src/checks.ts`)
+### Checking a proposal (`src/checks.ts`)
 
-시안을 만들거나 보거나 고치면 코드가 아직 캘린더에 쓰지 않은 항목을 검사해 `warnings`로 돌려줍니다. Kelly는 경고를 고치거나 왜 그대로 두는지 주인에게 말합니다. (2026-11-25: 저가 모델이 글로 쓴 계획에서 시험 뒤 공부 배치, 이동시간 혼동, 마감 누락이 나와서 추가)
+Whenever a proposal is made, shown or changed, code checks the items that are not in the calendar yet and returns `warnings`. Kelly fixes them or tells the user why they stay. Typical mistakes of a plan written by a small model are studying after the exam, wrong travel times and forgotten deadlines.
 
-| 검사 | 설정 |
+| Check | Setting |
 |---|---|
-| 수면 시간과 겹침 | `sleepStart`, `sleepEnd` (기본 23:00–06:00) |
-| 집 밖 일정이 막차 뒤에 끝남 | `lastBus` {weekday, saturday, sunday}, `homePlace`, `places` |
-| 장소가 바뀌는데 이동시간이 모자람 | `places` [{name, match[]}], `travel` [{from, to, minutes}] (표에 없는 구간은 검사 안 함) |
-| 꼭 지킬 일정(시험·필수 수업)과 겹침, 수업이 아닌 기존 일정과 겹침 | `protectedEvents` (제목에 들어간 단어, 기본 exam·test·시험·기말). 보호하지 않은 수업은 무시(안 가는 수업) |
-| 기간 안에 마감인 할 일이 시안에 없음 | 열린 할 일의 마감 |
+| overlaps with sleep | `sleepStart`, `sleepEnd` (23:00–06:00 by default) |
+| an event away from home ends after the last bus | `lastBus` {weekday, saturday, sunday}, `homePlace`, `places` |
+| the place changes and there is not enough travel time | `places` [{name, match[]}], `travel` [{from, to, minutes}] (a pair that is not in the table is not checked) |
+| overlaps with an event that must be kept (exam, required class), or with an existing event that is not a class | `protectedEvents` (words in the title, by default exam, test, midterm). A class that is not protected is ignored (one that is not attended) |
+| a todo is due in this period but missing from the proposal | deadlines of open todos |
 
-### Learning 시안
+### Proposals from Learning
 
-Learning은 전용 키로 기간별 바쁜 시간과 이미 배치한 학습 시간만 조회하고, 과제·복습 블록을 시안으로 저장합니다. Kelly에서 기존 시안 목록에 표시하며, 주인이 고른 블록을 승인하면 관련 할 일과 연결된 캘린더 일정이 생깁니다. 같은 학습 항목의 블록은 할 일 하나를 공유합니다. 이미 생성한 할 일의 마감일은 새 시안을 적용해도 유지됩니다.
+With a key of its own, Learning can only read the busy times of a period and the study time already placed, and store blocks for assignments and reviews as a proposal. Kelly shows it in the usual list of proposals. Approving the chosen blocks creates the todos and the connected calendar events. Blocks of the same study item share one todo, and the deadline of an existing todo stays when a new proposal is applied.
 
-Learning의 `learning-planner.key`를 Planner에 읽기 전용으로 마운트한 후 `PLANNER_LEARNING_KEY_FILE`에 경로를 지정합니다. 이 키에 허용되는 API는 `GET /learning/availability`와 `POST /learning/proposals`입니다.
+Mount Learning's `learning-planner.key` read-only in the planner and set `PLANNER_LEARNING_KEY_FILE` to its path. The key allows `GET /learning/availability` and `POST /learning/proposals`, nothing else.
 
-## 반복 규칙
+## Repeating events
 
-`repeat`(daily, weekdays, weekly, biweekly, monthly, yearly)에 `interval`(N마다), `repeatDays`(요일), `monthlyBy`(date: 같은 날짜 / weekday: 둘째 화요일처럼, 마지막 주면 "마지막 화요일"), `until`(끝 날짜) 또는 `count`(횟수)를 더합니다. RRULE은 코드가 만들고, LLM은 이 선택지만 고릅니다.
+`repeat` (daily, weekdays, weekly, biweekly, monthly, yearly) can be combined with `interval` (every N), `repeatDays` (weekdays), `monthlyBy` (date: the same date / weekday: such as the second Tuesday, or "the last Tuesday" in the last week), and `until` (end date) or `count` (number of times). Code writes the RRULE; the language model only picks from these options.
 
-## 하는 일
+## What it does and when
 
-| 언제 | 무엇 |
+| When | What |
 |---|---|
-| 월~토 `draftAt` (기본: `sleepStart` 30분 전 = 22:30) | 내일 계획 초안을 만들고 Discord에 올림 (이미 확정한 날은 그대로 둠) |
-| 일 `draftAt` | 다음 주 월~일 초안을 올림 |
-| `sleepEnd` (기본 06:00) | 오늘 계획을 멘션과 함께 올림 (초안이 없으면 그때 만듦). 끝에 실제 알림 설정을 한 줄로 적음 |
-| 일정 15분 전 (60분 이하 짧은 일정은 5분 전) | Discord 리마인더 (Kelly 캘린더의 모든 시간 일정, 설정 `remindScope: planner`면 계획 블록만). 짧은 일정 기준은 `shortEventMinutes`(0이면 끔), 그 알림 시점은 `shortRemindMinutes` |
-| 상시 | 마감이 있는 할 일마다 종일 "Due (by this day): …" 일정을 만들고 고치고 지움 (그날 하는 일정이 아니라 그날까지 끝낼 일) |
+| Mon–Sat at `draftAt` (default: 30 minutes before `sleepStart`, 22:30) | makes the draft for tomorrow and posts it to Discord (a confirmed day stays as it is) |
+| Sun at `draftAt` | posts the drafts for Monday to Sunday of next week |
+| `sleepEnd` (06:00 by default) | posts today's plan with a mention (makes a draft when there is none). The last line states the real reminder settings |
+| 15 minutes before an event (5 minutes for events of 60 minutes or less) | a Discord reminder, for every timed event in the Kelly calendar (with `remindScope: planner` only for plan blocks). `shortEventMinutes` sets what is short (0 turns it off), `shortRemindMinutes` when its reminder comes |
+| always | an all-day event "Due (by this day): …" for every todo with a deadline is created, changed and deleted with it (something to finish by that day, not an event of that day) |
 
-- 2026-11-26: 05:00 아침 메시지와 23:00 초안은 수면 시간(23:00–06:00) 안이라 옮겼습니다. 작업 키는 예전과 같아서(`proposal:<저녁 날짜>`, `morning:<날짜>`) 시간을 바꾼 날에도 같은 날 두 번 돌지 않습니다.
-- planner가 꺼져 있다가 켜지면 같은 날 저녁(`draftAt`~24시)이나 아침(`sleepEnd`부터 4시간) 안에서는 놓친 작업을 이어서 합니다.
-- **기말 시험일엔 자동 초안 없음**(2026-11-26): Kelly 캘린더에 제목에 `noDraftExamWords`(기본 `final`, `기말`) 단어가 있는 시험 일정(시험 표시와 같은 기준: `class`·`task`, 공부·이동 일정 제외)이 있는 날은 저녁 초안·주간 초안·아침 대체 초안이 그날 블록을 만들지 않고, 캘린더에 없는 자동 블록은 초안에서 뺍니다(`change_log`에 `skip`과 뺀 블록). 내일이 그날이면 저녁 초안 메시지도 올리지 않습니다. 아침 메시지는 그날 캘린더 일정만 보여 줍니다. Kelly에게 직접 "짜줘"라고 하면(`generate`) 그날도 짭니다. `[]`이면 끔.
-- **알림 줄이기**(2026-11-26, 하루 15개 일정 중 다수가 5분 전 알림이었음): 제목에 `quietEvents`(기본 점심·저녁·아침·간식·쉬기·샤워·기상) 단어가 있는 일정은 알리지 않습니다. 알림이 나갈 때 `bundleMinutes`(기본 30분) 안에 시작하는 다음 일정(최대 5개)을 같은 메시지에 "이어서 …"로 적고, 그 일정들은 따로 알리지 않습니다. 0이면 묶지 않음. 보낸 알림 기록(`reminders`)은 더 이상 지우지 않습니다.
+- After downtime, a job missed on the same evening (`draftAt` to midnight) or morning (up to 4 hours after `sleepEnd`) is caught up. Job keys (`proposal:<date of the evening>`, `morning:<date>`) make sure that it never runs twice, even on a day when the time was changed.
+- **No automatic draft on the day of a final exam**: on a day with an exam event (the same rule as for exam markers: `class` or `task`, not study or travel) whose title has a word of `noDraftExamWords` (`final` by default), the evening, weekly and morning drafts make no blocks, and automatic blocks that are not in the calendar are taken out of the draft (`change_log` has a `skip` with these blocks). When tomorrow is such a day there is no evening message either. The morning message shows only that day's calendar. Asking Kelly for a plan (`generate`) works on that day too. `[]` turns this off.
+- **Fewer reminders**: events whose title has a word of `quietEvents` (lunch, dinner, breakfast, snack, break, shower, wake up) get none. A reminder also lists the next events that start within `bundleMinutes` (30 by default, up to 5 events) as "Then …", and those get no reminder of their own. 0 turns this off. The record of sent reminders (`reminders`) is never deleted.
 
-## 초안 만드는 방식 (`src/schedule.ts`)
+## How a draft is made (`src/schedule.ts`)
 
-- 하루 범위는 `dayStart`~`dayEnd`(기본 07:00~22:30)이고, 캘린더 일정과 그대로 둔 블록은 비워 둡니다. 앞뒤로 쉬는 시간(`breakMinutes`, 기본 10분)도 둡니다.
-- 마감이 있는 일은 남은 날짜에 고르게 나누고, 마감 당일에는 남은 것을 전부 넣습니다. 들어가지 않으면 "못 넣은 일"로 알립니다.
-- **마감이 지난 열린 할 일은 다시 넣지 않습니다**(2026-11-26). 하루 보기의 `overdue`에 나오고, Kelly가 끝냈는지·새 마감인지·그만둘지 주인에게 묻습니다. (전에는 매일 남은 시간 전부를 다시 넣어서 수업 중 시험 "Art Technical Test"가 다음 날마다 돌아왔음)
-- **오늘을 다시 짜면 지금 이후만** 짭니다(2026-11-26). 이미 시작한 블록은 기록으로 그대로 두고, 새 블록은 지금 시각(5분 단위 올림) 뒤에만 넣습니다. 지나간 블록 시간은 한 것으로 치지 않습니다.
-- **할 일을 끝내거나(done) 보관(archived)하면** 지금 이후의 자동 블록(origin auto)이 초안에서 빠집니다(2026-11-26). 캘린더에 이미 있는 블록은 그날을 다시 confirm할 때 지워집니다(block_remove와 같음). 주인이 직접 넣거나 옮긴 블록(manual)은 남습니다. 1분마다 도는 작업도 같은 정리를 해서 다른 경로로 닫힌 할 일의 블록도 빠집니다. 뺀 블록은 `change_log`에 이유(`todo done`/`todo archived`)와 함께 남습니다.
-- 마감 없는 일은 하루 최대 `undatedDailyMinutes`(기본 2시간)까지 넣습니다. 하루 총량은 `maxFocusMinutes`(기본 8시간), 한 블록은 `maxBlockMinutes`(기본 90분) 이하입니다.
-- **블록은 `minBlockMinutes`(기본 25분)보다 짧게 만들지 않습니다**(2026-11-26, 실제 5분짜리 "CSC301 A3 Submission" 블록). 남은 일이 그보다 짧은 할 일은 넣지 않고 `change_log`의 generate 기록에 `tooSmall`로 남깁니다(마감 표시는 그대로). 나누다 자투리가 생기면 앞 블록을 줄여 마지막 블록이 최소 길이가 되게 합니다.
-- **블록을 퍼뜨립니다**(2026-11-26, 전에는 모두 07:00부터 붙어 있었음): 가장 큰 빈 시간부터 채우고(같으면 이른 쪽), 그 안에서 남는 시간을 블록 앞에 나눠 둡니다(블록마다 최대 60분, 5분 단위). 같은 입력이면 같은 초안입니다.
-- 사용자가 직접 바꾼 블록(manual)은 다시 만들어도 남습니다.
-- 지난 날의 블록은 끝낸 것으로 치지 않습니다. 사용자가 Kelly에게 "다 했어"라고 말해야(`todo_progress`) 다음 계획에서 빠집니다.
-- `todo_progress`는 `done=true`일 때만 끝냄으로 바꿉니다(2026-11-26). 예상 시간에 닿아도 열린 채로 두고, Kelly 표시에 "estimate used up - ask if it is finished"가 붙습니다.
+- A day goes from `dayStart` to `dayEnd` (07:00 to 22:30). Calendar events and blocks that stay are kept free, with a break before and after (`breakMinutes`, 10 by default).
+- Work with a deadline is spread evenly over the days that are left, and on the day of the deadline all that is left is placed. What does not fit is reported.
+- **An open todo past its deadline is not placed again.** It appears under `overdue` in the day view, and Kelly asks whether it is finished, has a new deadline or is given up.
+- **Planning today again changes only the time from now on.** Blocks that have started stay as a record, and new blocks start after the current time (rounded up to 5 minutes). Time that has passed does not count as done.
+- **When a todo is finished (done) or archived**, its automatic blocks (origin auto) from now on leave the draft. Blocks already in the calendar are deleted when that day is confirmed again (as with block_remove). Blocks the user placed or moved (manual) stay. The job that runs every minute does the same, so a todo closed in another way is covered too. `change_log` records each block with the reason (`todo done` or `todo archived`).
+- Work without a deadline gets at most `undatedDailyMinutes` a day (2 hours by default). The daily total is at most `maxFocusMinutes` (8 hours), one block at most `maxBlockMinutes` (90 minutes).
+- **No block is shorter than `minBlockMinutes`** (25 minutes by default). A todo with less work left is not placed and is recorded as `tooSmall` in the `generate` entry of `change_log` (its deadline marker stays). When splitting would leave a small rest, the block before it becomes shorter so that the last one has the minimum length.
+- **Blocks are spread out**: the largest gap is filled first (the earlier one when equal), and the time left over is shared out in front of the blocks (at most 60 minutes each, in steps of 5). The same input gives the same draft.
+- Blocks the user changed (manual) stay when a day is planned again.
+- A block of a past day does not count as finished. Only when the user tells Kelly that it is done (`todo_progress`) is it left out of the next plan.
+- `todo_progress` closes a todo only with `done=true`. When the estimate is used up it stays open, and Kelly sees "estimate used up - ask if it is finished".
 
-## 실제 기록과 주인 속도 (2026-11-26, migration 5)
+## Real times and the user's pace
 
-Kelly의 주 목적: 주인이 일정마다 실제로 언제 끝났는지, 늦어진 것, 한 양을 말하면 기록하고, 쌓인 기록으로 주인 속도에 맞춰 계획합니다.
+After an event the user says when it really ended, what was late and how much was done. These records are kept, and planning follows the pace they show.
 
-- `POST /reports`: 블록(`blockId`), Kelly 캘린더 일정(`eventId`), 또는 계획에 없던 일(`title`+`date`)에 대해 `status`(done | partial | skipped | late), `actualStart`·`actualEnd`, `minutes`, `percent`(한 양 %), `note`(주인이 말한 이유). 계획 시각·분·분류·과목 코드(제목의 STA301 등)도 같이 저장합니다. 앞으로의 날짜는 받지 않습니다.
-- `reports` 표는 **고치지 않습니다**. 정정은 `corrects`(정정할 report id)가 있는 새 줄입니다. 할 일에 연결된 블록이면 그 분만큼 할 일 진행이 늘어납니다(정정이면 차이만). 끝냄으로 바꾸지는 않습니다.
-- 분이 없으면: 실제 시작·끝으로 계산, 끝만 있으면 계획 시작부터, done이면 계획 분, skipped면 0.
-- `GET /pace?days=28`: 기간 안 보고로 과목별·분류별 실제/계획 비율(`ratio`, 일부만 한 일은 `percent`만큼의 계획과 비교), 끝 시각이 평균 몇 분 늦었는지(`endDelayMinutes`), 상태별 개수. 정정된 보고는 마지막 것만 셉니다.
-- 하루 보기의 블록·일정에 마지막 보고가 `reported`로 붙습니다(Kelly 표시 `[보고: …]`).
+- `POST /reports`: for a block (`blockId`), an event of the Kelly calendar (`eventId`) or something unplanned (`title` + `date`): `status` (done | partial | skipped | late), `actualStart`, `actualEnd`, `minutes`, `percent` (how much was done), `note` (the reason the user gave). The planned times, minutes, category and course code (such as STA301 in the title) are stored with it. A future date is refused.
+- The `reports` table is **never changed**. A correction is a new row with `corrects` (the id of the corrected report). For a block of a todo, the progress of the todo grows by these minutes (only by the difference for a correction). It is not marked as finished.
+- Without minutes: computed from the real start and end; with an end only, from the planned start; for done, the planned minutes; for skipped, 0.
+- `GET /pace?days=28`: from the reports of the period, the ratio of real to planned time per course and category (`ratio`; partly done work is compared with `percent` of the plan), how many minutes late events ended on average (`endDelayMinutes`), and the number per status. Of corrected reports only the last one counts.
+- In the day view, blocks and events have their last report under `reported`, which Kelly shows next to the item.
 
-## 다가오는 시험·마감 (`GET /agenda?days=30`)
+## Coming exams and deadlines (`GET /agenda?days=30`)
 
-Kelly 캘린더의 시험 일정(시험 표시와 같은 기준), 짝 일정이 없는 시험 표시, 열린 할 일의 마감과 마감 지난 할 일을 날짜순으로 돌려줍니다(최대 180일). "첫 기말이 언제야" 같은 질문용(2026-11-24에 한 과목만 보고 틀리게 답함).
+Returns by date the exam events of the Kelly calendar (the same rule as for exam markers), exam markers without an event, deadlines of open todos and overdue todos (up to 180 days). It answers questions such as "when is my first final" across all courses.
 
-## 코드가 계산하는 시각 (`GET /time/resolve`, 2026-11-26)
+## Times computed by code (`GET /time/resolve`)
 
-2026-11-26 08:26 사고: "오늘 집에 도착할 시간에 알림"에 Kelly가 캘린더를 보지 않고 19:00/20:00/21:00을 지어냄(실제 "이동 → 집 (10번)"은 20:30에 끝남). 이제 시각은 코드가 그날 캘린더에서 계산합니다([src/anchors.ts](src/anchors.ts)).
+For "remind me when I get home", the time comes from that day's calendar and is computed by code ([src/anchors.ts](src/anchors.ts)), never guessed by a language model.
 
-- `?date=&anchor=&event=&offset=`. `anchor`: `arrive_home`(집으로 가는 이동 일정의 끝, 없으면 다른 곳 다음에 오는 첫 집 일정의 시작), `leave_home`(집에서 나가는 첫 이동 일정의 시작, 없으면 다른 곳 일정 앞 마지막 집 일정의 끝), `after`/`before`(`event` 제목 단어가 들어간 일정의 끝/시작, 없으면 지금 진행 중·다음 일정), `now`(오늘만). `offset`은 분(-720~720).
-- 집은 설정 `homePlace`와 그 `places` match 단어, "집"/"home"(단어로만: "집중"은 아님).
-- 맞는 일정이 없으면 404 `not_found`, 여러 개면 409 `ambiguous`(그날 일정 목록을 메시지에 넣음). 캘린더를 못 읽으면 계산하지 않습니다. 읽기만 합니다.
+- `?date=&anchor=&event=&offset=`. `anchor`: `arrive_home` (the end of the travel event to home, else the start of the first event at home after one somewhere else), `leave_home` (the start of the first travel event away from home, else the end of the last event at home before one somewhere else), `after`/`before` (the end or start of the event whose title has the words of `event`; without them, the current or next event), `now` (today only). `offset` is in minutes (-720 to 720).
+- Home is the setting `homePlace`, the match words of that entry in `places`, and "home" (as a whole word, so not "homework").
+- No matching event is 404 `not_found`, several are 409 `ambiguous` (the message lists the events of that day). When the calendar cannot be read nothing is computed. It only reads.
 
-## 정한 시각 알림 (`/alarms`, 2026-11-26, migration 6 `alarms` 표)
+## Messages at an exact time (`/alarms`)
 
-"X시에 알림 보내줘"는 캘린더 일정이 아닙니다(사고 때 5분짜리 일정이 되어 5분 전에 알림이 오고 다른 일정과 묶일 수 있었음).
-- `POST /alarms` {date, time | anchor(+anchorEvent, offset), text}: 그 시각에 Discord 메시지 하나(notifier `alarm` type). 묶지 않고, 조용한 일정 규칙도 없습니다. 지난 시각은 `past_time`. 같은 날짜·시각·문구의 대기 알림이 있으면 새로 만들지 않고 `duplicate: true`.
-- 작업 주기(30초)의 맨 앞에서 보냅니다. planner가 꺼져 있던 동안 지난 알림은 다시 켜질 때 보내고 2분 이상 늦으면 `lateMinutes`(늦음 N분)를 붙입니다. notifier key `alarm:<uuid>`라 다시 보내도 한 번만 갑니다. notifier가 400으로 거절하면 `failed`로 기록(다시 안 보냄), 연결 실패는 다음 주기에 다시.
-- `GET /alarms?status=pending|all`, `POST /alarms/:id/cancel` {reason?}. 줄은 지우지 않습니다(pending → sent | cancelled | failed). change_log: create / send / cancel / fail (entity `alarm`).
+"Send me a message at X" is not a calendar event.
+- `POST /alarms` {date, time | anchor (+ anchorEvent, offset), text}: one Discord message at that time (notifier type `alarm`), never bundled and without quiet rules. A time in the past is `past_time`. When a waiting alarm has the same date, time and text, no new one is made (`duplicate: true`).
+- Alarms are sent first in every job cycle (30 seconds). Alarms missed while the planner was down are sent when it is back, with `lateMinutes` when they are more than 2 minutes late. The notifier key is `alarm:<uuid>`, so sending again delivers it only once. When the notifier refuses it with 400 it is recorded as `failed` and not sent again; after a connection error the next cycle tries again.
+- `GET /alarms?status=pending|all`, `POST /alarms/:id/cancel` {reason?}. Rows are never deleted (pending → sent | cancelled | failed). change_log: create / send / cancel / fail (entity `alarm`).
 
-## 지운 것 다시 넣기 (`POST /changes/:id/restore`, 2026-11-26)
+## Putting back what was deleted (`POST /changes/:id/restore`)
 
-change_log의 `remove`(일정 또는 계획 블록) 기록 id로, 기록된 그대로(제목, 시각, 분류, 장소, 메모, 반복) 다시 넣습니다. `dryRun: true`면 쓰지 않고 다시 들어갈 것과 겹치는 것만 돌려줍니다. 이미 되살린 기록은 409 `already_restored`, 지움이 아닌 기록은 400. 결과는 `restore` 기록(`detail.sourceChange` = 원래 기록 id). 일정은 새 Google id로 들어가고, 반복 일정의 한 번이었던 것은 한 번짜리로 들어갑니다. 블록은 그날 초안으로 돌아가고 confirm해야 캘린더에 들어갑니다. `replace`로 지운 것은 결과의 `replaced[].changeId`에 이 id가 있습니다. `GET /changes` 각 줄에도 `id`가 붙습니다.
+Takes the id of a `remove` entry in change_log (an event or a plan block) and puts it back as it was recorded (title, time, category, place, notes, repetition). With `dryRun: true` nothing is written, and the answer says what would come back and what it overlaps. An entry that was already restored is 409 `already_restored`, one that is not a removal is 400. The result is a `restore` entry (`detail.sourceChange` = the id of the original entry). An event comes back with a new Google id, and a single date of a repeating event as a one-time event. A block returns to that day's draft and reaches the calendar when the day is confirmed. For something removed by `replace`, the id is in `replaced[].changeId` of that result. Every row of `GET /changes` has an `id`.
 
-## 현실이 바뀌면 한 번에 (2026-11-26, `src/reflow.ts`)
+## When reality changes (`src/reflow.ts`)
 
-"northgate에서 lakeside 50분 걸려 오늘하고 이후 일정 수정해줘"가 메시지 4번 만에도 아무것도 못 바꾼 뒤(2026-11-26 18:57-19:00) 만든 경로입니다. 한 호출로 바꾸고, 뒤에 오는 일정은 코드가 밉니다. DB 구조 변경(migration)은 없습니다(배치 id는 `change_log.detail.batch`).
+One call changes the item, and code moves what comes after it ("it takes 50 minutes from Northgate to Lakeside, fix today and the days after"). The entries of one call share a batch id (`change_log.detail.batch`).
 
-- `POST /items/:id/update`: 아무 id(캘린더 일정 id, 계획 블록 id, 블록의 Google id). `start`/`end`, `minutes`(새 길이), `extendMinutes`, `shiftMinutes`, `date`(다른 날로 옮김: 그날 겹치는 것만 알려 줌), `title`/`notes`/`location`/`category`, `reflow`(기본 true), `dryRun`.
-- `POST /reflow`: `itemId` + 위와 같은 변경, 또는 `date` + `at`(HH:MM) + `extendMinutes`("15시부터 20분씩 늦어").
-- `POST /items/retime`: `words`(제목 단어 1-5개), `minutes` 그리고/또는 `start`, `from`/`to`(기본 오늘~30일, 최대 60일). 이미 시작한 것과 고정 일정은 건너뜀.
-- `POST /travel`: `from`, `to`(주인 말 그대로; 알려진 장소로 맞춤, 모르는 이름은 400 `unknown_place` + 알려진 목록), `minutes`, `apply`(true면 아래 travel/apply까지 같은 배치로).
-- `POST /travel/apply`: 두 장소 사이 이동 일정(제목 "이동 A → B", 출발지가 없으면 그 전에 있던 곳)의 길이를 이동 시간으로 바꾸고 그날을 다시 맞춤. `date`, `days`(기본 30), `bothDirections`.
-- `POST /changes/undo`: 인자 없으면 Kelly의 마지막 변경(같은 배치 전체), 또는 `changeId` / `batch`. 수정은 이전 값으로(그 뒤에 다시 바뀐 것은 건너뜀), 만든 것은 지움, 지운 것은 restore, 설정은 이전 값. 각 단계가 `undo` 기록(`detail.sourceChange`), 한 번만.
+- `POST /items/:id/update`: any id (calendar event, plan block, or the Google id of a block). `start`/`end`, `minutes` (new length), `extendMinutes`, `shiftMinutes`, `date` (moves it to another day and only reports overlaps there), `title`/`notes`/`location`/`category`, `reflow` (true by default), `dryRun`.
+- `POST /reflow`: `itemId` with the same changes, or `date` + `at` (HH:MM) + `extendMinutes` ("everything from 15:00 is 20 minutes late").
+- `POST /items/retime`: `words` (1 to 5 words of the title), `minutes` and/or `start`, `from`/`to` (today to 30 days ahead by default, at most 60 days). Items that have started and fixed items are skipped.
+- `POST /travel`: `from`, `to` (in the user's words, matched with known places; an unknown name is 400 `unknown_place` with the list of known ones), `minutes`, `apply` (true also runs travel/apply below in the same batch).
+- `POST /travel/apply`: sets travel events between two places (title "Travel A → B"; without an origin, the place before it) to the travel time and adjusts those days. `date`, `days` (30 by default), `bothDirections`.
+- `POST /changes/undo`: without arguments Kelly's last change (the whole batch), or `changeId` or `batch`. A changed item gets its earlier values (skipped when it was changed again since), a created one is removed, a removed one restored, a setting gets its earlier value. Each step is an `undo` entry (`detail.sourceChange`) and works once.
 
-규칙(`reflow.ts`): 고정(수업, 시험, 반복 일정, 밤을 넘는 일정, `protectedEvents`·`fixedEvents` 단어)은 안 움직입니다. 바뀐 것 뒤의 유연한 일정만 필요한 만큼 늦어지고(빈 시간이 있으면 거기서 멈춤), 길이는 그대로, 앞으로 당기지는 않습니다. 시험·보호 일정과 새로 겹치면 공부·할 일은 그 앞에서 줄이고(최소 `minBlockMinutes`), 아니면 그 뒤로 갑니다. `sleepStart`를 넘으면 공부·할 일은 거기까지 줄이고, 그 밖의 것은 그대로 두고 `notFitted`로 알려 줍니다. 오늘 이미 끝난 일정은 그대로(`kept`), 진행 중인 것은 끝 시각만 늦춥니다. 바꾼 일정 자신은 오늘이면 이미 지난 것이어도 바꿉니다(주인이 실제 걸린 시간을 말한 것). 결과의 `warnings`는 `checks.ts`(막차, 이동 시간, 수면) 검사입니다. 한 호출에 200개 넘게 바뀌면 400(범위를 줄이기). 계획 블록이 캘린더에 있으면 그 자리에서 Google도 바꿉니다(confirm 필요 없음).
+Rules (`reflow.ts`): fixed items do not move (classes, exams, repeating events, events over midnight, words in `protectedEvents` and `fixedEvents`). Only flexible items after the changed one move later, as far as needed (they stop at the first gap), with their length unchanged; nothing moves earlier. When an exam or a protected event would now overlap, study and task blocks are shortened to end before it (at least `minBlockMinutes`) or go after it. Past `sleepStart`, study and task blocks are shortened to end there; anything else stays and is reported in `notFitted`. Items of today that are over stay (`kept`), and for a running one only the end moves. The changed item itself changes even when it is already over today, because the user is saying how long it really took. `warnings` in the result come from `checks.ts` (last bus, travel time, sleep). More than 200 changes in one call are 400 (choose a smaller range). A plan block that is in the calendar is also changed in Google at once, without another confirmation.
 
-Kelly(`hermes`)의 `settings`에서 `places`는 이름으로, `travel`은 장소 쌍(방향 무관)으로 **합칩니다**. 목록 전체를 바꾸지 않습니다(2026-11-26: 한 줄짜리 목록이 집↔Lakeside, 집↔Northgate을 지웠음). 운영자(`system`)는 그대로 바꿉니다. 새 설정 `fixedEvents`(제목 단어: reflow가 옮기지 않음, 기본 []).
+In `settings` from Kelly (`hermes`), `places` are **merged** by name and `travel` by pair of places (in either direction); a short list never replaces the whole table. An operator (`system`) replaces them. `fixedEvents` holds words of titles that reflow must not move ([] by default).
 
-메모(`notes`, 일정 설명)는 줄바꿈을 그대로 둡니다(`\r\n` → `\n`, 다른 제어 문자는 공백). 최대 4000자(전에는 2000자, 줄바꿈이 공백이 됨). 제목은 한 줄.
+Notes (`notes`, the event's description) keep their line breaks (`\r\n` → `\n`, other control characters become spaces), up to 4000 characters. A title is one line.
 
-## 할 일 하나를 정한 시간에 바로 넣기 (`POST /todos/:id/schedule`)
+## Placing one todo at a given time (`POST /todos/:id/schedule`)
 
-주인이 "내일 2시에 넣어줘"라고 하면: `dryRun: true`로 블록과 겹치는 것을 보여 주고, 주인이 OK하면 그 블록 **하나만** Kelly 캘린더에 쓰고 할 일에 연결합니다(manual 블록이라 다시 짜도 남음). 그날의 다른 초안은 그대로입니다. 열린 할 일만 됩니다.
+For "put it in tomorrow at 2", `dryRun: true` shows the block and what it overlaps. After the user's OK, **only that block** is written to the Kelly calendar and connected to the todo (a manual block, which stays when the day is planned again). The rest of that day's draft does not change. Works for open todos only.
 
-## 지난 시각 막기 (2026-11-26)
+## No times in the past
 
-`event_add`, `event_update`(시각을 바꿀 때), `block_add`, `block_update`(옮길 때), 할 일 바로 넣기는 지난 날짜나 이미 지난 시각(15분 여유)이면 `past_time`으로 거절합니다. 주인이 일부러 지난 일을 남기려는 거면 `allowPast: true`. 반복 일정은 시리즈가 이미 끝났을 때만 거절합니다(시작일이 과거인 학기 수업은 됨).
+`event_add`, `event_update` (when the time changes), `block_add`, `block_update` (when it moves) and placing a todo refuse a past date or a time that has passed (with 15 minutes of tolerance) as `past_time`. `allowPast: true` is for recording something past on purpose. A repeating event is refused only when the whole series is over, so a course that started earlier in the term is fine.
 
-## 기록 남기기 (2026-11-26)
+## Records
 
-- 로그는 stdout과 함께 `planner-data` 볼륨의 `/var/lib/planner/logs/planner-YYYY-MM-DD.jsonl`(UTC 날짜)에 덧붙입니다. 지우거나 다시 쓰지 않습니다. 위치는 `PLANNER_LOG_DIR`(`off`면 stdout만). compose 변경은 필요 없습니다.
-- 실패는 `change_log`에 `action: fail`로 남습니다(단계, 오류 코드, 상태, 짧은 메시지; 비밀 없음): 일정 쓰기(`event_add`·`event_update`·`event_remove`·`proposal_apply`·`todo_schedule`), 계획 확정(`confirm`: 쓴 것·못 쓴 것), 작업(`job`: 같은 오류는 10분에 한 번, 다시 되면 `recover`), notifier가 거절한 메시지(`notify`).
-- 확정 중 Google 오류가 나면 `calendar_partial`(502)로 어느 날 무엇을 썼고 무엇을 못 썼는지 알려 줍니다. 같은 날짜로 다시 확정하면 이어서 씁니다.
+- The log goes to stdout and is appended to `/var/lib/planner/logs/planner-YYYY-MM-DD.jsonl` (UTC date) in the volume `planner-data`. It is never deleted or rewritten. `PLANNER_LOG_DIR` sets the place (`off`: stdout only).
+- Failures are in `change_log` as `action: fail` (step, error code, status, short message, no secrets): writing events (`event_add`, `event_update`, `event_remove`, `proposal_apply`, `todo_schedule`), confirming a plan (`confirm`: what was written and what was not), jobs (`job`: the same error once every 10 minutes, `recover` when it works again), messages the notifier refused (`notify`).
+- When Google fails during a confirmation, `calendar_partial` (502) says which day, what was written and what was not. Confirming the same dates again continues from there.
 
-## 새 설정 (2026-11-26)
+## More settings
 
-| 설정 | 기본 | 뜻 |
+| Setting | Default | Meaning |
 |---|---|---|
-| `noDraftExamWords` | `["final", "기말"]` | 이 단어가 제목에 있는 시험 일정이 있는 날은 자동 초안 없음 (`[]`이면 끔) |
-| `quietEvents` | 점심·저녁·아침·간식·쉬기·샤워·기상 | 제목에 이 단어가 있는 일정은 알림 없음 |
-| `bundleMinutes` | 30 | 한 알림에 이 분 안에 시작하는 다음 일정을 같이 적음 (0이면 끔, 최대 180) |
-| `draftAt` | `null` (= `sleepStart` 30분 전, 18:00–23:55 밖이면 23:00) | 저녁 초안 시각 (18:00–23:55) |
+| `noDraftExamWords` | `["final"]` | no automatic draft on a day with an exam event that has one of these words in its title (`[]` turns it off) |
+| `quietEvents` | Lunch, Dinner, Breakfast, Snack, Break, Shower, Wake up | no reminder for events with one of these words in the title |
+| `bundleMinutes` | 30 | a reminder also lists the next events that start within this many minutes (0 turns it off, at most 180) |
+| `draftAt` | `null` (= 30 minutes before `sleepStart`; 23:00 when that is outside 18:00–23:55) | time of the evening draft (18:00–23:55) |
 
-아침 메시지 시각은 `sleepEnd`(03:00–11:59 밖이면 06:00)입니다.
+The morning message comes at `sleepEnd` (06:00 when that is outside 03:00–11:59).
 
-## 확인 규칙
+## Confirmation
 
-- 계획 확정(캘린더에 쓰기), 고정 일정 변경·삭제, 가져오기, 마감 변경, 할 일 삭제: 사용자의 명시적인 OK가 필요합니다. 도구 인자 `confirmed_by_user=true`가 없으면 플러그인이 보내지 않습니다.
-- 그 밖의 변경(할 일 추가, 예상 시간, 우선순위, 진행 기록, 설정): 바로 적용하고 사용자에게 알립니다.
-- 모든 변경은 `change_log`에 누가(hermes / system / calendar), 무엇을, 이전 값과 이후 값까지 남깁니다(`changes`). 일정을 지울 때는 다시 넣을 수 있게 제목·시각·장소·메모·반복 규칙·이유까지 남깁니다(2026-11-25).
-- **주인의 말이 곧 동의**(2026-11-26, Hermes `guard.py`): 주인의 이번 메시지가 일정을 바꾸라는 말(바꿔줘, 옮겨줘, 수정해줘, 적용해줘 …)이고 바깥 글을 읽지 않은 턴이면 같은 턴에 `confirmed_by_user=true`가 통과합니다. 지우기·대체·반복 전체·하루 확정·시안 적용·마감 변경·알림 끄기는 주인 말에 그 뜻의 단어가 있어야 같은 턴에 통과하고, 없으면 아래의 앞선 턴 확인 경로를 씁니다.
-- **앞선 턴 확인**(2026-11-25, Hermes `guard.py`, 위에 해당하지 않을 때): `confirmed_by_user=true` 호출은 같은 인자로 확인 없이 부른 미리보기가 **앞선 턴**에 있어야 통과합니다. 주인이 답한 뒤에만 실행된다는 뜻이고, 미리보기 하나는 한 번만 씁니다. 막힌 것과 통과한 것은 Hermes `agent.log`에 남습니다(`personal_ai.guard`).
+- Confirming a plan (writing to the calendar), changing or deleting fixed events, importing, changing a deadline and deleting a todo need the user's explicit OK. Without `confirmed_by_user=true` the plugin does not send the call.
+- Other changes (adding a todo, estimate, priority, progress, settings) apply at once, and the user is told.
+- Every change is in `change_log` with who (hermes / system / calendar), what, and the values before and after (`changes`). A deleted event keeps its title, time, place, notes, repetition and the reason, so that it can be put back.
+- How the plugin decides whether the user agreed is described in the [Hermes integration](../hermes-integration/README.md) (`guard.py`): the user's own words in this message are the agreement; otherwise a preview from an **earlier turn** is needed, and one preview works once.
 
-## 겹침 검사와 대체 (2026-11-25)
+## Overlaps and replacing
 
-- `POST /events`, `POST /events/:id/update`는 `dryRun: true`를 받습니다. 아무것도 쓰지 않고 그 시간에 이미 있는 일정·계획 블록(`overlaps`)만 돌려줍니다.
-- Kelly 도구는 시간이 있는 일정을 넣거나 옮기기 전에 항상 `dryRun`을 먼저 부릅니다. 겹치는 게 있으면 쓰지 않고 목록을 주인에게 물어봅니다. `block_add`도 같은 검사를 합니다.
-- 반복 일정은 오늘부터 120일 안의 **모든 날짜**를 검사하고(`until`·`count`가 있으면 거기까지), 겹침마다 `date`를 붙입니다(2026-11-26: 첫 날만 봐서 매주 금 일정이 12/11 기말과 겹쳐도 몰랐음).
-- `POST /blocks/:id/update`도 새 시각의 겹침(`overlaps`)을 돌려주고 `dryRun`을 받습니다. Kelly 도구는 겹치면 먼저 묻습니다.
-- 자정을 넘는 일정의 시작만 옮기면 길이를 그대로 두고 끝을 다음 날로 옮깁니다(전에는 "start must be before end"로 실패).
-- 시안 안 겹침 경고는 한 번짜리 항목(날짜)과 반복 항목(요일)도 비교합니다(그 날짜가 반복에 들어가는지).
-- `replace: true`는 쓴 뒤에 겹친 것 중 **계획 블록과 한 번짜리 일정만** 지웁니다. 수업(`class`), 시험·퀴즈, 이동, 반복 일정은 지우지 않고 "아직 겹치는 것"으로 알려 줍니다. 지운 것은 `replaced`로 돌려주고 기록에 이유("replaced by event …")를 남깁니다.
+- `POST /events` and `POST /events/:id/update` accept `dryRun: true`: nothing is written, and the answer lists the events and plan blocks already at that time (`overlaps`).
+- Kelly's tool always calls `dryRun` before it adds or moves a timed event. When something overlaps, it writes nothing and asks the user with the list. `block_add` is checked in the same way.
+- For a repeating event **every date** within 120 days is checked (or up to `until` or `count`), and each overlap has its `date`.
+- `POST /blocks/:id/update` also returns `overlaps` for the new time and accepts `dryRun`. Kelly's tool asks first when something overlaps.
+- Moving only the start of an event that crosses midnight keeps its length and moves the end to the next day.
+- Overlap warnings inside a proposal also compare one-time items (dates) with repeating ones (weekdays).
+- After writing, `replace: true` deletes **only plan blocks and one-time events** among the overlaps. Classes, exams and quizzes, travel and repeating events stay and are reported as still overlapping. What was deleted is returned as `replaced`, with the reason ("replaced by event …") in the record.
 
-## 시험 표시 (2026-11-25, migration 4)
+## Exam markers
 
-- Kelly 캘린더의 시험·퀴즈 일정(`class`·`task` 분류, 제목에 Final Exam·Midterm·Test N·Quiz·기말·시험·퀴즈 등)마다 종일 일정 **"Exam (this day): STA301 final 17:00–20:00"**을 자동으로 둡니다. 주인이 고른 형식이에요. 공부·이동 일정("지난 시험 풀기", "시험 1시간 전 출발")은 제외합니다.
-- 같은 날 같은 제목의 종일 일정이 이미 있으면 새로 만들지 않고 그것을 이어받습니다(adopt).
-- 시험이 옮겨지면 표시도 따라가고, 시험이 지워지면 표시도 지워집니다. 지난 시험의 표시는 남깁니다. 표시는 직접 고칠 수 없고(시험 일정을 고침), `exam_markers` 표와 `change_log`(`exam_marker`)에 기록됩니다. 앞으로 120일까지 매 tick 확인합니다.
+- Every exam or quiz event in the Kelly calendar (category `class` or `task`, with Final Exam, Midterm, Test N, Quiz and similar in the title) gets an all-day event such as **"Exam (this day): STA301 final 17:00–20:00"**. Study and travel events ("solve past tests", "leave 1 hour before the exam") are left out.
+- When an all-day event with the same title exists on that day already, it is adopted instead of making a new one.
+- The marker moves with the exam and is deleted with it. Markers of past exams stay. A marker cannot be edited directly (change the exam event); it is recorded in `exam_markers` and in `change_log` (`exam_marker`). The next 120 days are checked in every cycle.
 
-## 구성과 보안
+## Structure and security
 
-- API: 8091, 호스트 포트 없음. `X-Planner-Key`가 있는 호출자(hermes-broker)만 받습니다.
-- Google 로그인 복귀: `127.0.0.1:8720/oauth/callback`만 호스트에 열려 있습니다. 15분 안에 planner가 발급한 state(PKCE)만 받습니다.
-- 네트워크: `planner-internal`(broker와만), `notify-internal`(notifier), `planner-egress`(Google). controller에는 닿지 않습니다.
-- Google 토큰은 `planner-data` 볼륨의 SQLite에만 있고, API 응답이나 로그에는 나오지 않습니다.
-- planner가 넣은 일정은 Google 팝업 알림을 끕니다(Discord 리마인더와 겹치지 않게).
+- API: 8091, no host port. Only a caller with `X-Planner-Key` (hermes-broker) is accepted.
+- Return address of the Google login: only `127.0.0.1:8720/oauth/callback` is open on the host. It accepts only a state (PKCE) that the planner issued within the last 15 minutes.
+- Networks: `planner-internal` (broker only), `notify-internal` (notifier), `planner-egress` (Google). It cannot reach the Controller.
+- The Google token exists only in SQLite in the volume `planner-data` and never in an API response or a log.
+- Google's own pop-up reminders are off for events the planner writes, so they do not double the Discord reminders.
 
-## 설정
+## Setup
 
 ```powershell
 node services\planner\scripts\init-secrets.mjs
-# secrets\google-oauth-client.json : Google Cloud의 "데스크톱 앱" OAuth 클라이언트 JSON
-docker compose @F up -d --build --no-deps planner notifier hermes-broker
-docker restart personal_ai-hermes-1
+# secrets\google-oauth-client.json: the OAuth client JSON of a "Desktop app" from Google Cloud
+powershell -ExecutionPolicy Bypass -File scripts\stack.ps1 rebuild notifier
+powershell -ExecutionPolicy Bypass -File scripts\stack.ps1 rebuild planner
+powershell -ExecutionPolicy Bypass -File scripts\stack.ps1 restart hermes
 ```
 
-캘린더 연결: Kelly에게 "캘린더 연결해줘"라고 보내면 Discord로 링크가 옵니다. **이 PC의 브라우저**에서 열어야 합니다(로그인 후 127.0.0.1로 돌아오기 때문).
+To connect the calendar, tell Kelly "connect my calendar"; a link arrives in Discord. Open it in a browser **on this PC**, because the login returns to 127.0.0.1.
 
-## 테스트
+## Tests
 
 ```powershell
 cd services\planner; npm ci; npm run build; npm test
 ```
 
-Docker 빌드에서도 테스트가 돌고, 하나라도 실패하면 이미지가 만들어지지 않습니다.
+The tests also run in the Docker build; when one fails there is no image.

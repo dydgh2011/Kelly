@@ -54,7 +54,8 @@ SECRET_PATTERNS = [
     ("api-key", re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}"
                            r"|github_pat_[A-Za-z0-9_]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|GOCSPX-[A-Za-z0-9_-]{10,})")),
     ("bearer", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*")),
-    ("password", re.compile(r"(?i)\b(password|passwd|비밀번호|패스워드)\s*[:=]\s*\S+")),
+    # also the Korean words for "password", written as code points
+    ("password", re.compile(r"(?i)\b(password|passwd|\uBE44\uBC00\uBC88\uD638|\uD328\uC2A4\uC6CC\uB4DC)\s*[:=]\s*\S+")),
 ]
 
 
@@ -160,7 +161,7 @@ SCHEMA: dict[str, Any] = {
             "type": {"type": "string", "enum": PAGE_TYPES, "description": "page_save: page type (pages: filter)."},
             "summary": {"type": "string", "description": "page_save: 1-5 sentences: what this is to the owner now."},
             "aliases": {"type": "array", "items": {"type": "string"}, "description": "page_save: other names: course code, "
-                        "the Korean name the owner uses (e.g. MAT301, 선형대수)."},
+                        "any other name the owner uses (e.g. MAT301, lin alg)."},
             "archived": {"type": "boolean", "description": "page_save: true hides a page that no longer matters."},
             "text": {"type": "string", "description": "fact_add/fact_change: one short fact, in English. note: the text to keep."},
             "fact_kind": {"type": "string", "enum": FACT_KINDS, "description": "fact_add/fact_change: what the fact records."},
@@ -272,11 +273,10 @@ COURSE_NOTE = ("Answering about this course: keep the specifics written here ins
                "question, what exactly went wrong, what was miscalculated); a linked topic is weak only if a fact says "
                "so. Before replying, check that every number in the facts you used (total score and percent, per-question points, per-chapter exercise counts) is in your reply. Tell the owner in plain words: never name fields or tools (linkedFacts, recordedMistakes, page, ids).")
 # Untyped facts only (typed ones go by kind == "mistake"): a fact that records a lost point or a mistake.
-# Korean (older store text): "계산 실수", "정당화 실패", "0/2.5", "잘못" ...; English (stored since 2026-11-26):
-# "calculation mistake", "wrong justification", "lost 2 marks", "weak point", "missed (c)" ...
-# Not "감점"/"0점"/"penalty" alone: rules such as "늦으면 10% 감점" or "late: -10% per day" are not the owner's mistakes.
-MISTAKE = re.compile(r"실수|실패|못\s?함|못했|약함|약점|잘못|틀림|틀렸|근거가 틀|누락|빠짐|(?<![\d.])0/\d|"
-                     r"\bmistakes?\b|\bwrong\b|\bincorrect(?:ly)?\b|\blost\s+(?:\d+(?:\.\d+)?\s*)?(?:points?|marks?)\b|"
+# "calculation mistake", "wrong justification", "lost 2 marks", "0/2.5", "weak point", "missed (c)" ...
+# Not "penalty" alone: a rule such as "late: -10% per day" is not the owner's mistake.
+MISTAKE = re.compile(r"(?<![\d.])0/\d|"
+                     r"\bmistakes?\b|\bmis(?:calculat|read|underst|took)|\bwrong\b|\bincorrect(?:ly)?\b|\blost\s+(?:\d+(?:\.\d+)?\s*)?(?:points?|marks?)\b|"
                      r"\bweak(?:ness|nesses)?\b|\bmissed\b|\bforgot\b|\bcareless\b|\bfailed\b|\bconfused\b", re.I)
 MISTAKES_MAX = 12
 

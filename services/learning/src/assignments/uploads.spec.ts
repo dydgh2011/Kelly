@@ -51,7 +51,7 @@ describe('submission uploads', () => {
     expect(safeFileName('evil\u202egnp.txt')).toBe('evilgnp.txt');
     expect(safeFileName('a\u0000b<>:"|?*.txt')).toBe('ab.txt');
     expect(safeFileName('...')).toBe('file');
-    expect(safeFileName('정답 노트.md')).toBe('정답 노트.md');
+    expect(safeFileName('résumé notes.md')).toBe('résumé notes.md');
     const long = safeFileName(`${'x'.repeat(300)}.py`);
     expect(long).toHaveLength(120);
     expect(long.endsWith('.py')).toBe(true);

@@ -4,14 +4,14 @@ import { short, since } from '@/lib/diff';
 import { settingsSummary } from '@/lib/project-settings';
 import type { Project } from '@/lib/types';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
 /** Registry overview. Agent settings are edited per project (/projects/:id); everything else stays with the controller admin API. */
 export default async function ProjectsPage() {
   await requireSession();
-  const t = await getT();
+  const t = en;
   const k = t.projects;
   let projects: Project[] | null = null;
   let error: string | null = null;

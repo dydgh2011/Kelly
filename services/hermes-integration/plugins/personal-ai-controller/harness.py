@@ -1,23 +1,20 @@
-"""Code checks of what the owner actually said, for planner changes (2026-11-26 incident).
+"""Code checks of what the owner actually said, for planner changes.
 
-On 2026-11-26 08:26 the owner wrote a request for a reminder "when I get home". Kelly (a low-cost
-model) then
-1. offered invented times (19:00/20:00/21:00) in a clarify question without reading the calendar, where
-   "이동 → 집 (10번)" ended at 20:30; the owner clicked 21:00;
-2. answered the overlap question's reply "중복되게해줘" (= keep both) with replace=true, and the planner deleted
-   "샤워·저녁";
+A small model asked for a reminder "when I get home" has done all of these:
+1. offered invented times (19:00/20:00/21:00) without reading the calendar, where the trip home ended at 20:30;
+2. answered "keep both" on the overlap question with replace=true, and the planner deleted the dinner;
 3. made a 5-minute calendar event for "notify me at X" (its reminder comes 5 minutes early and can be bundled).
 
 Mistakes are stopped by code, not by prompt rules. This module holds the deterministic parts guard.py
 uses:
 - `replace_intent` / `check_replace`: what the owner's answer to an overlap question says (1 keep both, 2 replace,
   3 another time, or the same in words); a confirmed call whose `replace` does not match it is blocked.
-- `times_in`: the clock times written in a message ("21:00", "9시", "오후 9시", "21시", "9 pm", "9시 반").
+- `times_in`: the clock times written in a message ("21:00", "9 pm", "at 9", "noon").
 - `SessionTimes`: times code returned in this session (resolve_time, day, week, agenda, ...) and clarify answers
   that count as the owner's (typed by the owner, or picked from options that all came from code).
 - `check_times`: a planner change with a literal start/time must use a time the owner wrote, or one code returned;
-  when the owner described the time relative to something ("도착", "끝나고", "after"), only resolve_time counts.
-- `check_notify_event`: "알림 보내줘" is remind_at, not a short calendar event.
+  when the owner described the time relative to something ("when I arrive", "after"), only resolve_time counts.
+- `check_notify_event`: "remind me" is remind_at, not a short calendar event.
 """
 
 from __future__ import annotations
@@ -35,17 +32,15 @@ TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$")
 # Actions that take `replace` (removes what overlaps). Any other personal_ai_* call that carries `replace` counts too.
 REPLACE_ACTIONS = frozenset({(PLANNER, "event_add"), (PLANNER, "event_update")})
 
-# "빼지 마", "지우지 말고", "대체하지 마", "don't remove": a negated replace word means keep.
-_NEGATED_REPLACE = re.compile(
-    r"(?:대체|바꾸|바꿔|빼|지우|지워|없애)\s*(?:하)?\s*지\s*(?:마|말|않)"
-    r"|(?:don'?t|do\s+not|never|not)\s+(?:replace|remove|delete)", re.I)
-# "다른 시간으로", "시간 바꿔", "another time": choice 3, not a replacement.
-_MOVE = re.compile(r"(?:다른|딴)\s*(?:시간|때|날|시각)|시간\s*(?:을|를)?\s*(?:바꿔|바꾸|옮겨|옮기)"
-                   r"|\b(?:another|other|different)\s+time\b", re.I)
-_REPLACE = re.compile(r"대체|바꿔|바꾸|빼|지워|지우|없애|대신|\breplace|\binstead\b|\bremove", re.I)
-_KEEP = re.compile(r"중복|같이|둘\s*다|그대로|유지|겹쳐도|겹치게|\bkeep\b|\bboth\b", re.I)
-# "1", "2번", "3)", "1 둘 다 두기"; not "2시", "1.5", "3개".
-_CHOICE = re.compile(r"^\s*([123])(?=\s|$|번|\)|\.(?!\d)|,|!|요|이요|로|으로)")
+# "don't remove", "do not replace it": a negated replace word means keep.
+_NEGATED_REPLACE = re.compile(r"(?:don['’]?t|do\s+not|never|not)\s+(?:replace|remove|delete)", re.I)
+# "another time", "change the time": choice 3, not a replacement.
+_MOVE = re.compile(r"\b(?:another|other|different)\s+(?:time|day)\b|\b(?:change|move|switch)\s+the\s+time\b", re.I)
+_REPLACE = re.compile(r"\breplace|\binstead\b|\bremove|\bdelete", re.I)
+_KEEP = re.compile(r"\bkeep\b|\bboth\b|\blet\s+\w+\s+overlap|\boverlap(?:ping)?\s+is\s+(?:fine|ok)", re.I)
+# "1", "3)", "option 2", "1 keep both"; not "2 pm", "1.5", "3 hours", "2 to 4".
+_CHOICE = re.compile(r"^\s*(?:(?:option|number|choice)\s+|#)?([123])(?=\s|$|\)|\.(?!\d)|,|!)"
+                     r"(?!\s*(?:[ap]\.?m\b|o'?clock|(?:hours?|hrs?|h|minutes?|mins?|m|days?|weeks?)\b|(?:[-–~]|to\b|or\b|and\b)\s*\d))", re.I)
 CHOICE_INTENT = {"1": "keep", "2": "replace", "3": "move"}
 
 
@@ -125,27 +120,20 @@ def _short(text: str, limit: int = 40) -> str:
 
 # ---- clock times in a message -----------------------------------------------------------------------------
 
-_MARK = r"(오후|저녁|밤|오전|아침|새벽|낮)"
 _AMPM = r"(a\.?m\.?|p\.?m\.?)"
-_HM = re.compile(_MARK + r"?\s*(\d{1,2})\s*:\s*(\d{2})\s*" + _AMPM + r"?(?![\d])", re.I)
-_SI = re.compile(_MARK + r"?\s*(\d{1,2})\s*시(?!간|험)(?:\s*(\d{1,2})\s*분|\s*(반))?")   # not "1시간"
-_RANGE_SI = re.compile(_MARK + r"?\s*(\d{1,2})\s*[~\-–]\s*\d{1,2}\s*시")
+_HM = re.compile(r"(\d{1,2})\s*:\s*(\d{2})\s*" + _AMPM + r"?(?![\d])", re.I)
 _H_AMPM = re.compile(r"(?<![\d:])(\d{1,2})\s*" + _AMPM + r"(?![a-z])", re.I)
-_AT_H = re.compile(r"\bat\s+(\d{1,2})\b(?!\s*[:\d])", re.I)
-_PM_MARKS = ("오후", "저녁", "밤")
-_AM_MARKS = ("오전", "아침", "새벽")
+_AT_H = re.compile(r"\bat\s+(\d{1,2})\b(?!\s*(?:[:\d]|[ap]\.?m\b))", re.I)      # "at 5 am" is not also 17:00
 
 
-def _hours(h: int, mark: str | None, ampm: str | None) -> list[int]:
+def _hours(h: int, ampm: str | None) -> list[int]:
     ampm = (ampm or "").lower().replace(".", "")
     if h > 24:
         return []
-    if mark in _PM_MARKS or ampm == "pm":
+    if ampm == "pm":
         return [h + 12 if h < 12 else h]
-    if mark in _AM_MARKS or ampm == "am":
+    if ampm == "am":
         return [0 if h == 12 else h]
-    if mark == "낮":
-        return [h + 12 if 1 <= h <= 6 else h]
     if 1 <= h <= 11:
         return [h, h + 12]
     if h == 12:
@@ -160,8 +148,8 @@ def _fmt(h: int, m: int) -> str | None:
 
 
 def times_in(text: str | None) -> set[str]:
-    """Every clock time written in `text`, as HH:MM. An hour without 오전/오후/am/pm counts both ways (9시 -> 09:00
-    and 21:00)."""
+    """Every clock time written in `text`, as HH:MM. An hour without am/pm counts both ways ("at 9" -> 09:00 and
+    21:00)."""
     if not text:
         return set()
     out: set[str] = set()
@@ -173,28 +161,22 @@ def times_in(text: str | None) -> set[str]:
                 out.add(t)
 
     for m in _HM.finditer(text):
-        add(_hours(int(m.group(2)), m.group(1), m.group(4)), int(m.group(3)))
-    for m in _SI.finditer(text):
-        minute = int(m.group(3)) if m.group(3) else 30 if m.group(4) else 0
-        add(_hours(int(m.group(2)), m.group(1), None), minute)
-    for m in _RANGE_SI.finditer(text):
-        add(_hours(int(m.group(2)), m.group(1), None), 0)
+        add(_hours(int(m.group(1)), m.group(3)), int(m.group(2)))
     for m in _H_AMPM.finditer(text):
-        add(_hours(int(m.group(1)), None, m.group(2)), 0)
+        add(_hours(int(m.group(1)), m.group(2)), 0)
     for m in _AT_H.finditer(text):
-        add(_hours(int(m.group(1)), None, None), 0)
-    if "정오" in text or re.search(r"\bnoon\b", text, re.I):
+        add(_hours(int(m.group(1)), None), 0)
+    if re.search(r"\bnoon\b", text, re.I):
         out.add("12:00")
-    if "자정" in text or re.search(r"\bmidnight\b", text, re.I):
+    if re.search(r"\bmidnight\b", text, re.I):
         out.update({"00:00", "24:00"})
     return out
 
 
 # The owner described the time relative to something: only resolve_time may produce it.
 ANCHOR_WORDS = re.compile(
-    r"도착|집에\s*(?:오면|가면|들어가면|들어오면|와서|가서)|들어오면|귀가|끝나고|끝나면|끝난\s*(?:뒤|후)|마치고|마치면"
-    r"|출발|나가기\s*전|나갈\s*때|(?<!오)후에|뒤에|(?<!오)전에"   # not 오후에 / 오전에
-    r"|\barriv|\bafter\b|\bbefore\b|\bget(?:s|ting)?\s+home\b|\bleav(?:e|ing)\b", re.I)
+    r"\barriv|\bafter\b|\bbefore\b|\b(?:get(?:s|ting)?|got|am|i['’]m)\s+(?:back\s+)?home\b|\bleav(?:e|ing)\b"
+    r"|\b(?:when|once)\b[^.,\n]{0,40}\b(?:ends?|finish(?:es|ed)?|over|done)\b|\bin\s+(?:\d+|an?|half\s+an?)\s*(?:min|mins|minutes?|hours?)\b", re.I)
 
 
 def anchor_words(text: str | None) -> list[str]:
@@ -281,7 +263,7 @@ def clarify_answers(args: Any, data: Any) -> list[tuple[str, list[str], bool]]:
     """(answer text, offered choices, typed by the owner) for each answered clarify question.
 
     Hermes clarify result: {"responses": [{"question", "choices_offered", "status", "user_response"}], ...}
-    (state.db, 2026-11-26). Older single-question results: {"choices_offered", "user_response"}.
+    (state.db). Older single-question results: {"choices_offered", "user_response"}.
     """
     out = []
     responses = data.get("responses") if isinstance(data, dict) else None
@@ -351,7 +333,7 @@ def check_times(tool_name: str, args: Any, owner_messages: list[str], session_ti
         if t in derived:
             continue
         return (f"BLOCKED (nothing was changed): {t} was not written by the owner and was not returned by code. "
-                "Never pick or guess a time. If the owner described it (도착, 끝나고, 30분 뒤 …), use resolve_time or "
+                "Never pick or guess a time. If the owner described it (when I get home, after class, in 30 minutes …), use resolve_time or "
                 "pass anchor to event_add / remind_at. Otherwise call day and ask the owner, offering only the times "
                 "code returned (clarify choices must be those times). Do not say it is done.", f"blocked:invented:{t}")
     return None, "allowed"
@@ -377,10 +359,10 @@ def removed_lines(tool_name: str, data: Any) -> list[str]:
     return lines
 
 
-# ---- "알림 보내줘" is an exact-time message, not a calendar event ---------------------------------------------
+# ---- "remind me" is an exact-time message, not a calendar event ---------------------------------------------
 
-_NOTIFY = re.compile(r"알림|알려\s*줘|알려\s*주|리마인드|깨워|\bremind|\bnotify|\bping\b|\balert\b", re.I)
-_CALENDAR = re.compile(r"일정|캘린더|calendar|\bevent\b", re.I)
+_NOTIFY = re.compile(r"\bremind|\bnotif|\bping\b|\balert\b|\bwake\s+me\b|\b(?:tell|message|text)\s+me\b|\blet\s+me\s+know\b", re.I)
+_CALENDAR = re.compile(r"calendar|\bevent\b", re.I)
 SHORT_EVENT_MINUTES = 10
 
 
@@ -390,8 +372,8 @@ def _minutes(t: str) -> int:
 
 
 def check_notify_event(tool_name: str, args: Any, owner_messages: list[str]) -> str | None:
-    """Blocks a very short event_add when the owner asked for a message at a time (2026-11-26: a 5-minute event's
-    reminder came 5 minutes early and could be bundled). Not when the owner said 일정 / 캘린더 / event."""
+    """Blocks a very short event_add when the owner asked for a message at a time (a 5-minute event's reminder
+    comes 5 minutes early and can be bundled). Not when the owner said calendar / event."""
     if tool_name != PLANNER or not isinstance(args, dict) or args.get("action") != "event_add" or args.get("all_day"):
         return None
     start, end = args.get("start"), args.get("end")
@@ -406,7 +388,7 @@ def check_notify_event(tool_name: str, args: Any, owner_messages: list[str]) -> 
     text = " ".join(owner_messages)
     if not _NOTIFY.search(text) or _CALENDAR.search(text):
         return None
-    return ("BLOCKED (nothing was changed): the owner asked for a message at a time (알림), so use personal_ai_planner "
+    return ("BLOCKED (nothing was changed): the owner asked for a message at a time, so use personal_ai_planner "
             "remind_at (date + time the owner gave, or anchor such as arrive_home; text = the owner's words). It sends "
             "one Discord message at exactly that time. A short calendar event is wrong: its reminder comes early and "
             "can be bundled with other events. Do not say it is done.")
@@ -422,18 +404,17 @@ def check_notify_event(tool_name: str, args: Any, owner_messages: list[str]) -> 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 _EVENT_ID = re.compile(r"^[A-Za-z0-9_]{3,300}$")
 
-# Imperative / request forms of "change the schedule" (Korean and English). A typo such as "바꿔ㅜ저" still has "바꿔".
+# Imperative / request forms of "change the schedule".
 _INSTRUCTION = re.compile(
-    r"바꿔|바꾸|바꿀래|옮겨|옮기|넣어|넣고|추가|빼\s*(?:줘|주|고|라)|지워|지우|삭제|수정|맞춰|맞추|조정|늦춰|늦추|미뤄|미루|당겨|앞당|"
-    r"줄여|줄이|늘려|늘리|연장|적용|반영|고쳐|고치|변경|되돌려|되돌리|원래대로|취소|확정|꺼\s*줘|꺼\s*주|끄고|켜\s*줘|잡아\s*줘|등록|설정해|"
-    r"(?:으로|로|게|대로)\s*해\s*(?:줘|주|줄래|봐|라)|"
     r"\b(?:move|change|add|remove|delete|shift|apply|update|set|push|delay|postpone|undo|revert|fix|reschedule|extend|"
-    r"shorten|put|cancel)\b", re.I)
-# Not an instruction: negations and deliberation ("바꾸지 마", "옮길까?", "어때?", "should I").
+    r"shorten|put|cancel|adjust|confirm|merge|skip|drop|clear|bring|switch|swap|replace|cut)\b|"
+    r"\bmake\b[^.\n]{0,40}(?:\b(?:longer|shorter|earlier|later)\b|\d\s*(?:min|mins|minutes?|h|hours?)\b)|"
+    r"\bbook\s+(?:it|me|an?|the)\b|\btake\b[^.\n]{0,40}\b(?:off|out)\b|\bget\s+rid\s+of\b|\bturn\b[^.\n]{0,40}\b(?:on|off)\b", re.I)
+# Not an instruction: negations, deliberation ("don't move it", "should I", "what if") and a message that is only a
+# question ("did you move the gym?"). "Can you move the gym?" asks for it.
 _NOT_INSTRUCTION = re.compile(
-    r"(?:하|바꾸|옮기|넣|건드리|지우|빼|고치|수정하|적용하)\s*지\s*(?:마|말)|하지\s*않아도|안\s*바꿔도|"
-    r"(?:할까|될까|어때|어떨까|좋을까|괜찮을까|나을까|해야\s*할까|어떻게\s*생각)|"
-    r"\b(?:don'?t|do\s+not|never|should\s+(?:i|we)|what\s+if|would\s+it)\b", re.I)
+    r"\b(?:don['’]?t|do\s+not|never|(?:should|shall)\s+(?:i|we)|what\s+if|would\s+it)\b|"
+    r"^\s*(?:(?:hey|so|and|kelly)[\s,]+)*(?:did|does|do\s+(?:i|we|you)|is|are|was|were|has|have|when|what(?!\s+about)|why|where|which|who|how(?!\s+about))\b[^.!?\n]*\?\s*$", re.I)
 
 
 def is_instruction(message: str | None) -> bool:
@@ -443,12 +424,12 @@ def is_instruction(message: str | None) -> bool:
 
 
 # Destructive effects and the words that must be in the owner's message for them to pass in the same turn.
-_DELETE = re.compile(r"지워|지우|삭제|빼|없애|취소|치워|\b(?:remove|delete|cancel|drop|clear)\b", re.I)
-_SILENCE = re.compile(r"끄|꺼|없애|안\s*받|받지\s*않|받지\s*마|그만|조용|필요\s*없|\b(?:off|mute|silence|stop|disable)\b", re.I)
-_APPLY = re.compile(r"적용|반영|확정|캘린더에|넣어|\b(?:apply|confirm|go\s+with)\b", re.I)
-_SERIES = re.compile(r"매주|매일|매번|매달|반복|전부|모두|앞으로|다\s*(?:바꿔|옮겨|지워)|\b(?:series|every|all)\b", re.I)
-_DEADLINE = re.compile(r"마감|기한|deadline|due", re.I)
-_ARCHIVE = re.compile(r"지워|지우|삭제|빼|없애|취소|그만|포기|안\s*할|안\s*해도|\b(?:drop|archive|remove|delete|cancel)\b", re.I)
+_DELETE = re.compile(r"\b(?:remove|delete|cancel|drop|clear|skip)\b|\btake\b[^.\n]{0,40}\b(?:off|out)\b|\bget\s+rid\s+of\b", re.I)
+_SILENCE = re.compile(r"\b(?:off|mute|silence|stop|disable|no\s+more)\b|\bno\s+(?:reminders?|notifications?)\b", re.I)
+_APPLY = re.compile(r"\b(?:apply|confirm|go\s+with)\b|\b(?:put|add)\b[^.\n]{0,40}\bcalendar\b", re.I)
+_SERIES = re.compile(r"\b(?:series|every|all|always|from\s+now\s+on)\b", re.I)
+_DEADLINE = re.compile(r"deadline|due", re.I)
+_ARCHIVE = re.compile(r"\b(?:drop|archive|remove|delete|cancel|give\s+up|not\s+doing|no\s+longer)\b", re.I)
 SILENCING_SETTINGS = frozenset({"remindScope", "quietEvents", "noDraftExamWords", "protectedEvents"})
 BULK_REMOVE = 3
 
@@ -510,17 +491,13 @@ OVERLAP_ACTIONS = frozenset({"event_add", "event_update", "block_add", "block_up
 def is_overlap_question(message: str | None) -> bool:
     """A planner needs_confirmation answer that is an overlap question (planner_client wording)."""
     text = message or ""
-    return "1 keep both" in text.lower() or "overlap" in text.lower() or "1 둘 다 두기" in text or "겹치는 것" in text
+    return "1 keep both" in text.lower() or "overlap" in text.lower()
 
 
-# ---- minutes the owner said ("40분이 아닌 50분", "1시간 반", "30 min") ------------------------------------------
+# ---- minutes the owner said ("50 minutes, not 40", "1.5 hours", "30 min") ----------------------------------------
 
-_MIN_KO = re.compile(r"(\d{1,4})\s*분")
-_HOUR_KO = re.compile(r"(\d{1,2})\s*시간(\s*반)?")
-_HOUR_WORD = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}
-_HOUR_WORD_KO = re.compile(r"(한|두|세|네|다섯)\s*시간(\s*반)?")
-_MIN_EN = re.compile(r"(\d{1,4})\s*(?:m|min|mins|minutes?)\b", re.I)
-_HOUR_EN = re.compile(r"(\d{1,2}(?:\.5)?)\s*(?:h|hr|hrs|hours?)\b", re.I)
+_MIN = re.compile(r"(\d{1,4})\s*(?:m|min|mins|minutes?)\b", re.I)
+_HOUR = re.compile(r"(\d{1,2}(?:\.5)?)\s*(?:h|hr|hrs|hours?)\b", re.I)
 
 
 def minutes_in(text: str | None) -> set[int]:
@@ -528,17 +505,9 @@ def minutes_in(text: str | None) -> set[int]:
     if not text:
         return set()
     out: set[int] = set()
-    for m in _MIN_KO.finditer(text):
+    for m in _MIN.finditer(text):
         out.add(int(m.group(1)))
-    for m in _HOUR_KO.finditer(text):
-        out.add(int(m.group(1)) * 60 + (30 if m.group(2) else 0))
-    for m in _HOUR_WORD_KO.finditer(text):
-        out.add(_HOUR_WORD[m.group(1)] * 60 + (30 if m.group(2) else 0))
-    if re.search(r"반\s*시간", text):
-        out.add(30)
-    for m in _MIN_EN.finditer(text):
-        out.add(int(m.group(1)))
-    for m in _HOUR_EN.finditer(text):
+    for m in _HOUR.finditer(text):
         out.add(int(float(m.group(1)) * 60))
     if re.search(r"half\s+an?\s+hour", text, re.I):
         out.add(30)
@@ -546,7 +515,7 @@ def minutes_in(text: str | None) -> set[int]:
 
 
 def owner_minutes(messages: list[str]) -> set[int]:
-    """The owner's numbers and every difference / sum of two of them ("40분이 아닌 50분" -> 40, 50, 10, 90)."""
+    """The owner's numbers and every difference / sum of two of them ("50 minutes, not 40" -> 40, 50, 10, 90)."""
     said: set[int] = set()
     for m in messages:
         said |= minutes_in(m)

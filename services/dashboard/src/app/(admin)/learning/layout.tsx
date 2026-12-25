@@ -1,6 +1,6 @@
 import { LearningTabs } from '@/components/learning/client';
 import s from '@/components/learning/learning.module.css';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { learning } from '@/lib/learning';
 import type { LearningStatus } from '@/lib/learning-types';
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function LearningLayout({ children }: { children: React.ReactNode }) {
   const status: LearningStatus | null = await learning.status().catch(() => null);
   const c = status?.counts;
-  const tab = (await getT()).learn.tabs;
+  const tab = en.learn.tabs;
   const decide = (c?.awaitingDecision ?? 0) + (c?.pendingProposals ?? 0);
   return (
     <div className={s.page}>

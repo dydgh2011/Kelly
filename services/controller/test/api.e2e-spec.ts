@@ -147,9 +147,9 @@ describe('Controller HTTP API', () => {
       const completed = await http
         .post(`/internal/tasks/${ok.id}/complete`)
         .set(claude)
-        .send({ result: '변경 완료' })
+        .send({ result: 'change done' })
         .expect(200);
-      expect(completed.body.task).toMatchObject({ status: 'completed', result: '변경 완료' });
+      expect(completed.body.task).toMatchObject({ status: 'completed', result: 'change done' });
 
       const failed = await http.post(`/internal/tasks/${bad.id}/fail`).set(claude).send({ error: 'tests failed' }).expect(200);
       expect(failed.body.task).toMatchObject({ status: 'failed', error: 'tests failed' });
@@ -159,7 +159,7 @@ describe('Controller HTTP API', () => {
       await http.post(`/internal/tasks/${ok.id}/complete`).set(codex).send({ result: 'x' }).expect(404);
 
       const stored = await http.get(`/tasks/${ok.id}`).set(admin).expect(200);
-      expect(stored.body).toMatchObject({ status: 'completed', result: '변경 완료' });
+      expect(stored.body).toMatchObject({ status: 'completed', result: 'change done' });
     });
 
     it('cannot complete a task that was never claimed', async () => {

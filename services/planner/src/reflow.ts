@@ -129,7 +129,7 @@ export function reflow(items: FlowItem[], change: FlowChange, opts: FlowOptions)
   return out;
 }
 
-/** Applies moves to items (in memory), for several changes on one day in a row (retime of every "점심"). */
+/** Applies moves to items (in memory), for several changes on one day in a row (retime of every "Lunch"). */
 export function applied(items: FlowItem[], moves: FlowMove[]): FlowItem[] {
   const to = new Map(moves.map((m) => [m.key, m.to]));
   return items.map((i) => (to.has(i.key) ? { ...i, ...to.get(i.key)! } : i));

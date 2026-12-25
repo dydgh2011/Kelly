@@ -63,7 +63,7 @@ export interface KellyTurn {
 }
 
 /** Footer lines about something that was deleted (written by harness.py removed_lines). */
-export const isRemoval = (line: string) => line.startsWith('지움');
+export const isRemoval = (line: string) => line.startsWith('Removed');
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const argText = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
@@ -112,7 +112,7 @@ export function outcomeOf(steps: KellyStep[], answer: string | null, claims: boo
   const stopped = openSteps(steps);
   const open = (status: StepStatus) => stopped.some((s) => s.status === status);
   if (answer === null || answer.startsWith(BROKEN)) return 'incomplete';
-  // The owner said "keep both" and what was there got deleted (2026-11-26 "중복되게해줘").
+  // The owner said "keep both" and what was there got deleted ("keep both" answered with a replace).
   if (KEEP.test(text) && !REPLACE.test(text) && steps.some((s) => s.status === 'changed' && argOf(s, 'replace') === 'true' && s.changes.some(isRemoval))) return 'opposite';
   if (changed) return open('blocked') || open('failed') ? 'partial' : 'changed';
   // An old change call whose result is lost: nobody can say whether the claim was true.
@@ -130,8 +130,8 @@ const EVENT_ID = /^[A-Za-z0-9_]{3,300}$/;
 const argOf = (s: KellyStep, name: string) => s.args.find(([k]) => k === name)?.[1];
 const idOf = (s: KellyStep) => argOf(s, 'block_id') ?? argOf(s, 'event_id') ?? argOf(s, 'item_id');
 /** The same words as harness.py replace_intent, for the plain cases only: both sides said = not judged. */
-const KEEP = /중복|둘\s*다|그대로|유지|겹쳐도|겹치게|\bkeep\b|\bboth\b|^\s*1(?=\s|$|번)/i;
-const REPLACE = /대체|바꿔|바꾸|빼|지워|지우|없애|대신|\breplace|\binstead\b|\bremove|^\s*2(?=\s|$|번)/i;
+const KEEP = /\bkeep\b|\bboth\b|^\s*1(?=\s|$)/i;
+const REPLACE = /\breplace|\binstead\b|\bremove|^\s*2(?=\s|$)/i;
 const signature = (s: KellyStep) => JSON.stringify([s.tool, s.action, s.why, [...s.args].sort(([a], [b]) => a.localeCompare(b))]);
 
 /** What earlier turns of the same conversation showed: item titles by id, and calls that were blocked. */

@@ -1,5 +1,5 @@
 import { AutoRefresh } from '@/components/client';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { parseQuery } from '@/lib/kelly';
 import { kellyTurnsDir, readKellyTurns } from '@/lib/kelly-server';
 import { requireSession } from '@/lib/server';
@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
  */
 export default async function Kelly({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireSession();
-  const [sp, t, read] = await Promise.all([searchParams, getT(), readKellyTurns()]);
+  const [sp, read] = await Promise.all([searchParams, readKellyTurns()]);
+  const t = en;
   const k = t.kelly;
   return (
     <div className={s.page}>

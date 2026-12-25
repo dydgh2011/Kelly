@@ -137,7 +137,7 @@ const AGENT_NAME = { claude: 'Claude', codex: 'Codex' } as const;
 
 const CLOCK = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Toronto' });
 
-/** "HH:MM" in Toronto time, 24-hour (the Node image has no Korean locale data for "오전/오후"). */
+/** "HH:MM" in Toronto time, 24-hour (the same text whatever locale data the Node image has). */
 export function torontoClock(iso: string): string {
   return CLOCK.format(new Date(iso));
 }

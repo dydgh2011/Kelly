@@ -1,6 +1,7 @@
 import { controller, ControllerError, SHA, UUID } from '@/lib/controller';
 import { backendMessage } from '@/components/ui';
-import { authorizePost, back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { authorizePost, back } from '@/lib/routes';
 import { audit } from '@/lib/server';
 
 /**
@@ -13,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const form = await req.formData();
   const session = await authorizePost(req, form, UUID.test(id) ? `/reviews/${id}` : '/reviews');
   if (session instanceof Response) return session;
-  const t = await routeT();
+  const t = en;
   if (!UUID.test(id)) return back('/reviews', { kind: 'error', text: t.flash.invalidTaskId });
 
   const decision = form.get('decision');

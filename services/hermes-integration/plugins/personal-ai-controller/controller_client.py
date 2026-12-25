@@ -319,7 +319,7 @@ def parse_report(task: dict[str, Any], host_workspaces: str = "") -> dict[str, A
     return view
 
 
-STATUS_KO = {
+STATUS_TEXT = {
     "queued": "queued (no worker has taken it yet)",
     "running": "running",
     "cancel_requested": "cancel requested (the worker has not confirmed the stop yet)",
@@ -329,7 +329,7 @@ STATUS_KO = {
 }
 
 
-def _run_ko(value: Any) -> str:
+def _run_text(value: Any) -> str:
     return "default (CLI)" if not value or value == CLI_DEFAULT else str(value)
 
 
@@ -350,15 +350,15 @@ def _run_choice(args: argparse.Namespace) -> dict[str, str]:
 
 
 def user_report(view: dict[str, Any], report: dict[str, Any] | None = None, headline: str | None = None) -> str:
-    """Fixed Korean report built only from controller facts, so the model can show it as is."""
+    """Fixed report built only from controller facts, so the model can show it as is."""
     none = "none"
     lines = [headline] if headline else []
     lines += [
         f"Task ID: {view.get('id')}",
         f"Agent: {view.get('agent')} / Project: {view.get('projectId')}",
-        f"Model: {_run_ko(view.get('model'))} / effort: {_run_ko(view.get('effort'))}",
-        f"Result: {STATUS_KO.get(view.get('status'), view.get('status'))}" if view.get("finished")
-        else f"Status: {STATUS_KO.get(view.get('status'), view.get('status'))}",
+        f"Model: {_run_text(view.get('model'))} / effort: {_run_text(view.get('effort'))}",
+        f"Result: {STATUS_TEXT.get(view.get('status'), view.get('status'))}" if view.get("finished")
+        else f"Status: {STATUS_TEXT.get(view.get('status'), view.get('status'))}",
     ]
     if report and report.get("format") == "agent-worker/v1":
         files = report.get("changedFiles") or []
@@ -570,7 +570,7 @@ def cmd_cancel(client: Client, config: Config, args: argparse.Namespace) -> dict
     }
 
 
-REVIEW_KO = {"awaiting_approval": "awaiting approval", "approved": "approved", "rejected": "rejected", "invalidated": "invalidated"}
+REVIEW_TEXT = {"awaiting_approval": "awaiting approval", "approved": "approved", "rejected": "rejected", "invalidated": "invalidated"}
 
 
 def cmd_review(client: Client, config: Config, args: argparse.Namespace) -> dict[str, Any]:
@@ -588,7 +588,7 @@ def cmd_review(client: Client, config: Config, args: argparse.Namespace) -> dict
         flags = "".join([" [binary]" if f.get("binary") else "", " [may be sensitive, content left out]" if f.get("sensitive") else ""])
         counts = "" if f.get("binary") or f.get("additions") is None else f" (+{f.get('additions')}/-{f.get('deletions')})"
         lines.append(f"  {f.get('status')} {f.get('path')}{counts}{flags}")
-    lines.append(f"Review: {REVIEW_KO.get(review.get('status'), review.get('status'))}")
+    lines.append(f"Review: {REVIEW_TEXT.get(review.get('status'), review.get('status'))}")
     lines.append("Tests: " + ("reported" if d.get("tests") else "no test results in the task report"))
     lines.append("Only the administrator can approve or reject (Hermes cannot).")
     patch = d.get("patch")
@@ -705,7 +705,7 @@ def cmd_defaults(client: Client, config: Config, args: argparse.Namespace) -> di
     _, _, page = client.request("GET", "/agent-defaults")
     items = [_defaults_view(i) for i in (page or {}).get("items", []) if isinstance(i, dict)]
     return {"ok": True, "defaults": items, "effortLevels": list(EFFORTS),
-            "userReport": "\n".join(f"{i['agent']}: model {_run_ko(i['model'])} / effort {_run_ko(i['effort'])}" for i in items),
+            "userReport": "\n".join(f"{i['agent']}: model {_run_text(i['model'])} / effort {_run_text(i['effort'])}" for i in items),
             "note": "cli-default = the worker CLI's own default. One task can still ask for another model/effort (submit)."}
 
 
@@ -733,7 +733,7 @@ def cmd_defaults_set(client: Client, config: Config, args: argparse.Namespace) -
     _, _, item = client.request("POST", f"/agent-defaults/{args.agent}", change)
     view = _defaults_view(item or {})
     return {"ok": True, "defaults": view,
-            "userReport": f"{view['agent']} default changed: model {_run_ko(view['model'])} / effort {_run_ko(view['effort'])}. "
+            "userReport": f"{view['agent']} default changed: model {_run_text(view['model'])} / effort {_run_text(view['effort'])}. "
                           "It applies to tasks registered from now on."}
 
 

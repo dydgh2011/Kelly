@@ -32,7 +32,7 @@ class Quercus:
         r = self.http.get(f"{BASE}{path}", params=params, timeout=30, allow_redirects=False,
                           headers={"Authorization": f"Bearer {self.token}"})
         if r.status_code == 401:
-            raise AuthExpired("Quercus 토큰이 만료되었거나 잘못됐어요 - 새로 발급해서 secrets/school.env의 QUERCUS_TOKEN을 바꿔 주세요")
+            raise AuthExpired("The Quercus token has expired or is wrong - issue a new one and replace QUERCUS_TOKEN in secrets/school.env")
         r.raise_for_status()
         return r.json()
 
@@ -46,13 +46,13 @@ class Quercus:
         if left is None:
             return []
         if left < 0:
-            raise AuthExpired(f"Quercus 토큰이 {self.expires}에 만료됐어요 - 새 토큰(최대 30일)을 발급해 주세요")
+            raise AuthExpired(f"The Quercus token expired on {self.expires} - issue a new one (at most 30 days)")
         if left <= RENEW_WARN_DAYS:
             return [Item("quercus", f"token-expiry:{self.expires}:{left}", "auth_warning",
-                         f"Quercus 토큰이 {left}일 뒤({self.expires}) 만료돼요 - 갱신해 주세요",
+                         f"The Quercus token expires in {left} day{"" if left == 1 else "s"} ({self.expires}) - please renew it",
                          "https://q.utoronto.ca/profile/settings", self.today().isoformat(),
-                         "Quercus → Account → Settings → + New Access Token (최대 30일) → secrets/school.env의 "
-                         "QUERCUS_TOKEN과 QUERCUS_TOKEN_EXPIRES 교체 → school 서비스 재시작")]
+                         "Quercus → Account → Settings → + New Access Token (at most 30 days) → replace "
+                         "QUERCUS_TOKEN and QUERCUS_TOKEN_EXPIRES in secrets/school.env → restart the school service")]
         return []
 
     def fetch(self, state: dict) -> list[Item]:

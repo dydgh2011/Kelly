@@ -1,6 +1,6 @@
 import { AutoRefresh } from '@/components/client';
 import { Badge, CsrfField, errorText, Flash, Unavailable } from '@/components/ui';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { EFFORT_LEVELS, MODEL_HINTS, runLabel } from '@/lib/agent-defaults';
 import { controller } from '@/lib/controller';
 import { duration, short, since } from '@/lib/diff';
@@ -17,7 +17,8 @@ type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.tasks;
   // Only pass through values the controller accepts; anything else is dropped.
   const agent = AGENTS.includes(one(sp.agent) ?? '') ? one(sp.agent) : undefined;

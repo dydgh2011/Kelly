@@ -1,4 +1,4 @@
-"""What the owner's words say, read by code (new schedule structure, 2026-12-23).
+"""What the owner's words say, read by code. The owner writes to Kelly in English.
 
 Kelly's model only says which command it is and copies words; days, clock times, lengths, directions and yes/no are
 read here from the owner's own message. A value the owner did not write is not used.
@@ -18,18 +18,14 @@ try:
 except ImportError:  # plain module (tests)
     import harness  # type: ignore[no-redef]
 
-WEEKDAYS = "월화수목금토일"
 _EN_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 RFC_DAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 
 _ISO = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
-_KO_DATE = re.compile(r"(?:(내년|올해)\s*)?(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일?")
 _SLASH = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])")
-_DAY_ONLY = re.compile(r"(?<![\d월:])(?<!월 )(\d{1,2})\s*일(?!\s*(?:동안|간|정도|\d))(?![가-힣]*요일)")
-_WEEKDAY = re.compile(r"(?:(이번|다음|담|다다음|지난)\s*주\s*)?(?<![가-힣])([월화수목금토일])(?:요일|욜)")
 _DAY_EN = r"(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?"
 _NEXT_WEEK = r"next\s+week(?:'?s)?"
-_EN_WEEKDAY = re.compile(r"\b(?:(this(?:\s+coming)?|coming|next|last|" + _NEXT_WEEK + r")\s+(?:on\s+)?)?" + _DAY_EN + r"\b(?:\s+(?:of\s+)?(" + _NEXT_WEEK + r"))?", re.I)
+_EN_WEEKDAY = re.compile(r"\b(?:(this(?:\s+coming)?|coming|next|last|" + _NEXT_WEEK + r")[ \t]+(?:on\s+)?)?" + _DAY_EN + r"\b(?:[ \t]+(?:of\s+)?(" + _NEXT_WEEK + r"))?", re.I)
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _MONTH = (r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?")
 _EN_DATE = re.compile(r"\b" + _MONTH + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*[:%]|\s*(?:am|pm)\b)(?:,?\s+(20\d\d))?", re.I)
@@ -44,12 +40,8 @@ def _day_no(name: str) -> int:
 
 def _month_no(name: str) -> int:
     return _MONTHS.index(name[:3].lower()) + 1
-_WORDS = (("day after tomorrow", 2), ("tmrw", 1), ("tmr", 1), ("this morning", 0), ("this afternoon", 0), ("this evening", 0), ("낼모레", 2), ("그저께", -2), ("어제", -1), ("yesterday", -1), ("오늘", 0), ("today", 0), ("tonight", 0), ("내일모레", 2),
-          ("모레", 2), ("글피", 3), ("내일", 1), ("tomorrow", 1))
-
-
-# "낼 12:30에", "모래": short or misspelled, only as a word of its own ("보낼", "낼게" are not days)
-_SHORT = re.compile(r"(?<![가-힣])(낼|모래)(?=\s|\d|까지|부터|로|은|도|에|$)")
+_WORDS = (("day after tomorrow", 2), ("tmrw", 1), ("tmr", 1), ("this morning", 0), ("this afternoon", 0), ("this evening", 0),
+          ("yesterday", -1), ("today", 0), ("tonight", 0), ("tomorrow", 1))
 
 
 def monday(d: date) -> date:
@@ -88,7 +80,6 @@ def days_in(text: str | None, today: date) -> list[date]:
         left = pattern.sub(lambda m: "·" * len(m.group(0)), left)
 
     take(_ISO, lambda m: _safe(int(m[1]), int(m[2]), int(m[3])))
-    take(_KO_DATE, lambda m: _safe(today.year + 1, int(m[2]), int(m[3])) if m[1] == "내년" else _near(int(m[2]), int(m[3]), today))
     take(_SLASH, lambda m: _near(int(m[1]), int(m[2]), today))
     take(_EN_DATE, lambda m: _safe(int(m[3]), _month_no(m[1]), int(m[2])) if m[3] else _near(_month_no(m[1]), int(m[2]), today))
     take(_EN_DATE2, lambda m: _near(_month_no(m[2]), int(m[1]), today))
@@ -104,20 +95,7 @@ def days_in(text: str | None, today: date) -> list[date]:
             return today - timedelta(days=(today.weekday() - n) % 7 or 7)
         return today + timedelta(days=(n - today.weekday()) % 7)
 
-    def weekday(m, name_index: int, which: str | None) -> date:
-        if which in ("다음", "담", "next"):
-            return monday(today) + timedelta(days=7 + name_index)
-        if which == "다다음":
-            return monday(today) + timedelta(days=14 + name_index)
-        if which in ("이번", "this"):
-            return monday(today) + timedelta(days=name_index)
-        if which == "지난":
-            return monday(today) + timedelta(days=name_index - 7)
-        return today + timedelta(days=(name_index - today.weekday()) % 7)
-
-    take(_WEEKDAY, lambda m: weekday(m, WEEKDAYS.index(m[2]), m[1]))
     take(_EN_WEEKDAY, english)
-    take(_SHORT, lambda m: today + timedelta(days=1 if m[1] == "낼" else 2))
     for word, off in _WORDS:
         take(re.compile(re.escape(word), re.I), lambda m, off=off: today + timedelta(days=off))
 
@@ -129,28 +107,26 @@ def days_in(text: str | None, today: date) -> list[date]:
             out = _safe(first.year, first.month, n)
         return out
 
-    take(_DAY_ONLY, bare)
     take(_ORDINAL, bare)
     out: list[date] = []
-    bare_today = {m.start() for p in (_WEEKDAY, _EN_WEEKDAY) for m in p.finditer(text or "") if not m[1]}
+    bare_today = {m.start() for m in _EN_WEEKDAY.finditer(text or "") if not m[1]}
     for at, d in sorted(found, key=lambda x: x[0]):
         if d == today and at in bare_today and any(x > today for x in out):
-            d += timedelta(days=7)   # said on a Saturday: "금욜 영화 취소하고 토욜 7시에" is the Saturday after that Friday
+            d += timedelta(days=7)   # said on a Saturday: "cancel Friday's movie, Saturday at 7" is the Saturday after that Friday
         if d not in out:
             out.append(d)
     return out
 
 
 def coming_weekday(text: str | None, today: date) -> date | None:
-    """"일요일에 방청소" said on a Sunday: the owner calls today 오늘, so it is the next Sunday. None: nothing of the kind."""
-    names = list(_WEEKDAY.finditer(text or "")) + list(_EN_WEEKDAY.finditer(text or ""))
-    if len(names) != 1 or names[0][1] or re.search(r"오늘|today|tonight", text or "", re.I) or days_in(text, today) != [today]:
+    """"clean the room on Sunday" said on a Sunday: today would be called today, so it is the next Sunday. None: nothing of the kind."""
+    names = list(_EN_WEEKDAY.finditer(text or ""))
+    if len(names) != 1 or names[0][1] or re.search(r"today|tonight", text or "", re.I) or days_in(text, today) != [today]:
         return None
     return today + timedelta(days=7)
 
 
-_TO_DAY = re.compile(r"(?:내일|낼|모레|글피|요일|욜|\d\s*일|\d/\d{1,2}|주말)\s*(?:로|으로)|"
-                     r"\b(?:to|until|till|onto)\s+(?:(?:this|next|coming|the)\s+)*(?:week\s+)?(?:on\s+)?(?:tomorrow|day\s+after\s+tomorrow|today|\d{1,2}/\d{1,2}\b|\d{1,2}(?:st|nd|rd|th)\b|" + _DAY_EN[1:-3] + r"\b|" + _MONTH[1:-4] + r"\s+\d)", re.I)
+_TO_DAY = re.compile(r"\b(?:to|until|till|onto)\s+(?:(?:this|next|coming|the)\s+)*(?:week\s+)?(?:on\s+)?(?:tomorrow|day\s+after\s+tomorrow|today|\d{1,2}/\d{1,2}\b|\d{1,2}(?:st|nd|rd|th)\b|" + _DAY_EN[1:-3] + r"\b|" + _MONTH[1:-4] + r"\s+\d)", re.I)
 
 
 _COUNT = {"a": 1, "one": 1, "two": 2, "three": 3}
@@ -174,14 +150,14 @@ def shifted_day(text: str | None, home: date) -> date | None:
 
 
 def names_destination_day(text: str | None) -> bool:
-    """"내일로", "금요일로": the day in the message is where something goes, not where it is."""
+    """"to tomorrow", "until Friday": the day in the message is where something goes, not where it is."""
     return bool(_TO_DAY.search(text or ""))
 
 
 def destination_day(text: str | None, today: date) -> date | None:
     """"Friday's gym to Saturday at 10": the day after the last "to"."""
     t = text or ""
-    spots = [m for m in _TO_DAY.finditer(t) if re.match(r"to|until|till|onto", m[0], re.I)]
+    spots = list(_TO_DAY.finditer(t))
     got = days_in(re.split(r"[,.;\n]|\s(?:and|at)\s", t[spots[-1].start():])[0], today) if spots else []
     return got[0] if len(got) == 1 else None
 
@@ -195,15 +171,12 @@ def _initials(run: str) -> list[int]:
 
 
 def weekdays_in(text: str | None) -> list[str]:
-    """Weekdays of a repeat: "매주 월수", "월,수,금", "월요일하고 수요일"."""
+    """Weekdays of a repeat: "every Monday and Wednesday", "MWF", "every weekday"."""
     t = text or ""
-    hit = [RFC_DAYS[WEEKDAYS.index(c)] for c in re.findall(r"([월화수목금토일])(?:요일|욜)", t)]
-    for run in re.findall(r"(?:매주|주)\s*([월화수목금토일](?:\s*[,·/와과]?\s*[월화수목금토일])*)(?=\s|$|\d|에|마다)", t):
-        hit += [RFC_DAYS[WEEKDAYS.index(c)] for c in run if c in WEEKDAYS]
-    hit += [RFC_DAYS[_day_no(m[2])] for m in _EN_WEEKDAY.finditer(t)]
+    hit = [RFC_DAYS[_day_no(m[2])] for m in _EN_WEEKDAY.finditer(t)]
     for run in _INITIALS.findall(t):
         hit += [RFC_DAYS[n] for n in _initials(run)]
-    if re.search(r"평일|weekday", t, re.I):
+    if re.search(r"weekday", t, re.I):
         hit += list(RFC_DAYS[:5])
     return [d for d in RFC_DAYS if d in hit]
 
@@ -222,7 +195,7 @@ AWAKE = (6 * 60, 23 * 60)
 
 
 def pick_time(model: str | None, said: Iterable[str], after: int | None = None) -> str | None:
-    """The one clock time meant: must be among the owner's (`said`, where "3시" is 03:00 and 15:00). The model only
+    """The one clock time meant: must be among the owner's (`said`, where "at 3" is 03:00 and 15:00). The model only
     chooses between the two readings; a time while the owner sleeps, or already over (`after`), gives way."""
     options = sorted(set(said))
     if not options:
@@ -239,12 +212,12 @@ def pick_time(model: str | None, said: Iterable[str], after: int | None = None) 
     return good[0] if len(good) == 1 else options[0] if len(options) == 1 else None
 
 
-_NOT_MIN = re.compile(r"(\d{1,3})\s*분?\s*(?:이|가)?\s*(?:아닌|아니라|아니고|말고)|\b(?:not|instead\s+of|rather\s+than)\s+(\d{1,3})\b", re.I)
+_NOT_MIN = re.compile(r"\b(?:not|instead\s+of|rather\s+than)\s+(\d{1,3})\b", re.I)
 
 
 def pick_minutes(model: int | None, current: str, recent: list[str]) -> int | None:
-    """A length the owner wrote. One number in this message wins over the model's; "40분이 아닌 50분" is 50."""
-    said = harness.minutes_in(current) - {int(a or b) for a, b in _NOT_MIN.findall(current)}
+    """A length the owner wrote. One number in this message wins over the model's; "50 minutes, not 40" is 50."""
+    said = harness.minutes_in(current) - {int(n) for n in _NOT_MIN.findall(current)}
     if len(said) == 1:
         return next(iter(said))
     if model in said:
@@ -254,8 +227,8 @@ def pick_minutes(model: int | None, current: str, recent: list[str]) -> int | No
     return model if model is not None and model in set().union(*(harness.minutes_in(m) for m in recent), set()) else None
 
 
-_EARLIER = re.compile(r"당겨|당기|앞당|앞으로\s*(?:옮|밀|당|땡)|땡겨|일찍|빨리|\bearlier\b|\bsooner\b|\b(?:bring|move|pull|shift)\b[^.\n]{0,40}\b(?:forward|up|ahead)\b", re.I)
-_LATER = re.compile(r"밀어|밀리|미뤄|미루|뒤로|늦게|늦춰|늦추|나중|\blater\b|\bdelay|\bpush(?:ed|ing)?\b(?![^.\n]{0,40}\b(?:up|forward)\b)|\bpostpone|\b(?:move|shift|bump)(?:ed)?\b[^.\n]{0,40}\bback\b|\blate\b", re.I)
+_EARLIER = re.compile(r"\bearlier\b|\bsooner\b|\b(?:bring|move|pull|shift)\b[^.\n]{0,40}\b(?:forward|up|ahead)\b", re.I)
+_LATER = re.compile(r"\blater\b|\bdelay|\bpush(?:ed|ing)?\b(?![^.\n]{0,40}\b(?:up|forward)\b)|\bpostpone|\b(?:move|shift|bump)(?:ed)?\b[^.\n]{0,40}\bback\b|\blate\b", re.I)
 
 
 def direction(text: str | None) -> int:
@@ -264,60 +237,57 @@ def direction(text: str | None) -> int:
     return -1 if early and not late else 1 if late and not early else 0
 
 
-NOW = re.compile(r"지금\s*(?:부터|바로)?|이제\s*부터|\bnow\b(?!\s+(?:on|at|is)\b)", re.I)
-NEXT = re.compile(r"그\s*다음|그\s*뒤|이어서|그러고|끝나고|\bthen\b|after\s+that|\bafterwards?\b|followed\s+by", re.I)
-PULL = re.compile(r"바로|당겨|땡겨|일찍|곧장|\bstraight\b|right\s+away|\bearlier\b|\bdirectly\b", re.I)
-SERIES = re.compile(r"매주|매일|매번|반복|앞으로|전부\s*다|\bevery\b|\bseries\b|\bweekly\b|\brepeat|\brecurring\b|\ball\s+(?:of\s+)?(?:the|my|them)\b|from\s+now\s+on|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b", re.I)
-_REPEATS = re.compile(r"매주|매일|매번|반복|마다|\bevery\b|\beach\s+(?:week|day|morning|evening|night|mon|tue|wed|thu|fri|sat|sun)|\bdaily\b|\bweekly\b|\brepeat|\brecurring\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b", re.I)
-REST = re.compile(r"쉴|쉬는|쉬려|쉬기|쉬자|휴식|비워|비울|\brest(?:ing)?\b(?!\s+of\b)|\b(?:day|days)\s+off\b|\boff\s*$|\bfree\b|\bnothing\b|\bno\s+plans\b|\b(?:keep|leave)\b[^.\n]{0,30}\b(?:empty|clear|open)\b", re.I)
+NOW = re.compile(r"\bnow\b(?!\s+(?:on|at|is)\b)", re.I)
+NEXT = re.compile(r"\bthen\b|after\s+that|\bafterwards?\b|followed\s+by", re.I)
+PULL = re.compile(r"\bstraight\b|right\s+away|\bearlier\b|\bdirectly\b", re.I)
+SERIES = re.compile(r"\bevery\b|\bseries\b|\bweekly\b|\brepeat|\brecurring\b|\ball\s+(?:of\s+)?(?:the|my|them)\b|from\s+now\s+on|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b", re.I)
+_REPEATS = re.compile(r"\bevery\b|\beach\s+(?:week|day|morning|evening|night|mon|tue|wed|thu|fri|sat|sun)|\bdaily\b|\bweekly\b|\brepeat|\brecurring\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b", re.I)
+REST = re.compile(r"\brest(?:ing)?\b(?!\s+of\b)|\b(?:day|days)\s+off\b|\boff\s*$|\bfree\b|\bnothing\b|\bno\s+plans\b|\b(?:keep|leave)\b[^.\n]{0,30}\b(?:empty|clear|open)\b", re.I)
 
 
 def repeats(text: str | None) -> bool:
-    """The owner wants it every week: said so, or gave a first or last date ("월수 10시, 1월 11일부터 4월 9일까지"). "이번 주
-    월수금" is three days: a model's own repeat made a workout without end (2026-12-24)."""
+    """The owner wants it every week: said so, or gave a first or last date ("Mon and Wed at 10 from Jan 11 to Apr 9"). "Mon,
+    Wed, Fri this week" is three days: a model's own repeat made a workout without end (2026-12-24)."""
     t = text or ""
-    spots = [m for p in (_ISO, _KO_DATE, _SLASH, _EN_DATE) for m in p.finditer(t)]
+    spots = [m for p in (_ISO, _SLASH, _EN_DATE) for m in p.finditer(t)]
     spots.sort(key=lambda m: m.start())
     # two dates are a first and a last day only when joined: "(Jan 4) reading again and Jan 5 flight" are two days (H22, 2026-12-24)
     joined = any(re.fullmatch(r"\s*(?:\([^)]*\))?\s*(?:[-~–]|to|through|thru|until|till)\s*(?:\w+day,?\s*)?", t[a.end():b.start()], re.I) for a, b in zip(spots, spots[1:]) if a.end() <= b.start())
-    dated = joined or any(re.match(r"\s*(?:\([^)]*\)|[월화수목금토일]요일)?\s*(?:부터|까지)", t[m.end():]) or re.search(r"(?:from|until|till|through|starting|to)\s*$", t[:m.start()], re.I) for m in spots)
+    dated = joined or any(re.search(r"(?:from|until|till|through|starting|to)\s*$", t[:m.start()], re.I) for m in spots)
     named = bool(_WEEK.search(t))     # "next week: … Sunday 8pm weekly review" is the name of one item (H3, 2026-12-24)
     said = any(not (named and m[0].lower() in ("weekly", "daily")) for m in _REPEATS.finditer(t))
-    return said or (dated and bool(weekdays_in(t)) and not re.search(r"(?:이번|다음|담)\s*주|\b(?:this|next)\s+week\b", t, re.I))
+    return said or (dated and bool(weekdays_in(t)) and not re.search(r"\b(?:this|next)\s+week\b", t, re.I))
 
 
-FROM = re.compile(r"부터|\b(?:from|starting|starts?|beginning)\b", re.I)
-UNTIL = re.compile(r"까지|\b(?:until|till|til|through|thru|ending|ends?)\b", re.I)
+FROM = re.compile(r"\b(?:from|starting|starts?|beginning)\b", re.I)
+UNTIL = re.compile(r"\b(?:until|till|til|through|thru|ending|ends?)\b", re.I)
 
 
 def series_dates(text: str, today: date) -> list[date]:
     """First and last day of a repeat: dates, and weekdays only beside from/until ("every Monday until Friday")."""
     def blank(m: re.Match[str]) -> str:
-        near = re.search(r"(?:from|starting|until|till|through)\s*$", text[:m.start()], re.I) or re.match(r"\s*(?:부터|까지)", text[m.end():])
-        return m[0] if near or m[1] or (m.re is _EN_WEEKDAY and m[3]) else " " * len(m[0])
-    left = _WEEKDAY.sub(blank, text)
-    text = left
-    return days_in(_EN_WEEKDAY.sub(blank, left), today)
+        near = re.search(r"(?:from|starting|until|till|through)\s*$", text[:m.start()], re.I)
+        return m[0] if near or m[1] or m[3] else " " * len(m[0])
+    return days_in(_EN_WEEKDAY.sub(blank, text), today)
 
 
-ALL = re.compile(r"다\s*(?:지|빼|삭제|취소|없|옮|미)|전부|모두|싹|\ball\b|\beverything\b|\bwhole\s+day\b|\bentire\b", re.I)
-REMOVE = re.compile(r"지워|지우|삭제|빼|뺄|없애|취소|치워|안\s*(?:갈|할|가|해)|못\s*(?:갈|할|가|해)|쉴래|쉴게|쉬고|쉬려|스킵(?!\s*했)|패스(?!트|워|\s*했)|건너뛸|건너뛰(?!었)|거를|\b(?:remove|remvoe|remov|reomve|delete|delte|delet|deleet|canc(?:le|el|al|ell|il|elle)|cancel(?:s|l?ed)|cancl?ed|scratch|drop(?!\s+(?:off|by))|clear|skip(?:ping)?|scrap|ditch)\b"
+ALL = re.compile(r"\ball\b|\beverything\b|\bwhole\s+day\b|\bentire\b", re.I)
+REMOVE = re.compile(r"\b(?:remove|remvoe|remov|reomve|delete|delte|delet|deleet|canc(?:le|el|al|ell|il|elle)|cancel(?:s|l?ed)|cancl?ed|scratch|drop(?!\s+(?:off|by))|clear|skip(?:ping)?|scrap|ditch)\b"
                     r"|\bget\s+rid\s+of\b|\bleave\b[^.\n]{0,40}\bout\b|\btake\b[^.\n]{0,40}\b(?:off|out)\b|\bcalled\s+off\b|\bno\s+longer\b|\bnot\s+(?:happening|going|doing|gonna)\b|\bisn't\s+happening\b"
                     r"|\b(?:can't|cannot|can\s+not|won't|will\s+not|couldn't|don't\s+(?:need|want))\b", re.I)
-INSTEAD = re.compile(r"말고|대신|\binstead\b|\brather\s+than\b|\breplace|\bswap\b|\bin\s+place\s+of\b", re.I)      # "헬스 말고 그 시간에 통화"
-SAME_SPOT = re.compile(r"(?:그|같은)\s*(?:자리|시간|때)|거기에|\bin\s+its\s+place\b|\b(?:same|that)\s+(?:time|slot|spot)\b|\bthere\b(?!\s+(?:is|are|was|will)\b|'s)", re.I)       # "빼고 그 자리에 이력서"
-KEEP_BOTH = re.compile(r"중복|둘\s*다|겹쳐도|겹치게|겹친\s*채|같이\s*둬|\b(?:keep|leave)\s+(?:them\s+)?both\b|\boverlap|\bdouble.?book", re.I)
-UNDO = re.compile(r"되돌|원래대로|원상|방금\s*(?:거|것|한\s*거)?\s*취소|취소해|\bundo\b|\brevert\b|\b(?:put|change|move|switch)\s+(?:it|that|them|everything)\s+back\b|\bback\s+(?:to\s+)?(?:how|the\s+way)\b|\brestore\b|아까처럼|복구", re.I)
+INSTEAD = re.compile(r"\binstead\b|\brather\s+than\b|\breplace|\bswap\b|\bin\s+place\s+of\b", re.I)      # "a call instead of the gym"
+SAME_SPOT = re.compile(r"\bin\s+its\s+place\b|\b(?:same|that)\s+(?:time|slot|spot)\b|\bthere\b(?!\s+(?:is|are|was|will)\b|'s)", re.I)       # "remove it and put the resume there"
+KEEP_BOTH = re.compile(r"\b(?:keep|leave)\s+(?:them\s+)?both\b|\boverlap|\bdouble.?book", re.I)
+UNDO = re.compile(r"\bundo\b|\brevert\b|\b(?:put|change|move|switch)\s+(?:it|that|them|everything)\s+back\b|\bback\s+(?:to\s+)?(?:how|the\s+way)\b|\brestore\b", re.I)
 # The whole message is one of these: code does it without the model.
-ONLY_UNDO = re.compile(r"^\s*(?:아|어|앗|아니|음)?[\s,.]*(?:방금\s*(?:거|것|한\s*거)?\s*)?(?:다시\s*)?(?:되돌려|되돌리자|원래대로(?:\s*(?:해|돌려))?|(?:(?:no|nah|wait|oh|oops|sorry|actually|please|just|can\s+you|never\s*mind)\b[\s,.]*)*(?:(?:undo|revert)(?:\s+(?:it|that|this|please|the\s+last\s+(?:one|change)))*|(?:put|change|move)\s+(?:it|that|them)\s+back(?:\s+(?:please|(?:to\s+)?(?:how|the\s+way|where)\s+it\s+was))*))\s*(?:줘|주세요|봐|놔)?[\s.!?~ㅠㅜ]*$", re.I)
-ONLY_BOTH = re.compile(r"^\s*(?:아니|그냥)?[\s,.]*(?:중복(?:되게|으로|해서|해도\s*돼)?|둘\s*다|겹치게|겹쳐도\s*(?:돼|괜찮아)|(?:keep|leave)\s+(?:them\s+)?both|(?:let\s+them\s+)?overlap(?:ping)?(?:\s+is)?(?:\s+(?:fine|ok|okay))?)\s*(?:해|둬|두|놔|넣어)?\s*(?:줘|돼)?[\s.!~]*$", re.I)
-STUDY = re.compile(r"공부|스터디\s*전부|\bstud(?:y|ies|ying)\b", re.I)
-CLASS_WORDS = re.compile(r"강의|수업|튜토리얼|\blec|\btut|\bpra\b|\bclass|\blab\b", re.I)
+ONLY_UNDO = re.compile(r"^[\s,.]*(?:(?:no|nah|wait|oh|oops|sorry|actually|please|just|can\s+you|never\s*mind)\b[\s,.]*)*(?:(?:undo|revert)(?:\s+(?:it|that|this|please|the\s+last\s+(?:one|change)))*|(?:put|change|move)\s+(?:it|that|them)\s+back(?:\s+(?:please|(?:to\s+)?(?:how|the\s+way|where)\s+it\s+was))*)[\s.!?~]*$", re.I)
+ONLY_BOTH = re.compile(r"^[\s,.]*(?:(?:keep|leave)\s+(?:them\s+)?both|(?:let\s+them\s+)?overlap(?:ping)?(?:\s+is)?(?:\s+(?:fine|ok|okay))?)[\s.!~]*$", re.I)
+STUDY = re.compile(r"\bstud(?:y|ies|ying)\b", re.I)
+CLASS_WORDS = re.compile(r"\blec|\btut|\bpra\b|\bclass|\blab\b", re.I)
 
-# A question about the schedule never changes it: "삭제했어?", "취소하면 어떻게 돼?", "옮길까?".
-_REQUEST = re.compile(r"(?:줘|주라|줄래|주세요|줄\s*수|달라|해라|바람|부탁|\b(?:can|could|would|will)\s+you\b|please|\b(?:how|what)\s+about\b|\blet's\b|\bi\s+(?:want|need|'d\s+like)\b|\bi'd\s+like\b|\bis\s+it\s+possible\s+to\b|\bwhy\s+don't\b)", re.I)
-_ASKING = re.compile(r"^\s*(?:hey\s+|kelly[\s,]+|so\s+|and\s+)*(?:what|where|which|who|how|when(?:'s|\s+(?:is|are|do|does|did|will|was|am))|do\s+i|did|does|have\s+i|am\s+i|is|are|will|should|was|were)\b|(?:했어|됐어|있어|없어|뭐야|뭐\s*있|언제|어때|어떨까|얼마나|몇\s*시|어떻게\s*(?:돼|되|생각)|(?:할|될|옮길|바꿀|지울|넣을|뺄)까)[^.\n]{0,12}\?|"
-                     r"(?:하면|으면)\s*어떻게|(?:할|될|옮길|바꿀|지울|넣을|뺄)까|\?\s*$", re.I)
+# A question about the schedule never changes it: "did you remove it?", "what if I cancel it?", "should I move it?".
+_REQUEST = re.compile(r"(?:\b(?:can|could|would|will)\s+you\b|please|\b(?:how|what)\s+about\b|\blet's\b|\bi\s+(?:want|need|'d\s+like)\b|\bi'd\s+like\b|\bis\s+it\s+possible\s+to\b|\bwhy\s+don't\b)", re.I)
+_ASKING = re.compile(r"^\s*(?:hey\s+|kelly[\s,]+|so\s+|and\s+)*(?:what|where|which|who|how|when(?:'s|\s+(?:is|are|do|does|did|will|was|am))|do\s+i|did|does|have\s+i|am\s+i|is|are|will|should|was|were)\b|\?\s*$", re.I)
 
 
 # "Can we push Monday's gym to 18:00?" asks for it (H9, 2026-12-24); "when can we …?" does not
@@ -329,9 +299,9 @@ def is_question(text: str | None) -> bool:
     return bool(_ASKING.search(t)) and not _REQUEST.search(t) and not _CAN_WE.search(t)
 
 
-YES = re.compile(r"^\s*(?:응|어|엉|ㅇㅇ|ㅇㅋ|네|넵|예|그래|좋아|맞아|오케이|해\s*줘|지워|진행|그렇게|yes|yep|yup|yeah|ya|ok|okay|sure|go|do\s+it|do\s+that|please|correct|right|that's\s+(?:right|fine|it)|sounds\s+good|confirm|perfect|fine|great|exactly)(?=$|[\s,.!~ㅋㅎ]|줘|해)", re.I)
-NO = re.compile(r"^\s*(?:아니|ㄴㄴ|노|no\b|nope|nah|not\b|don't|do\s+not|stop\b|cancel\b|leave\s+(?:it|them)|keep\s+(?:it|them)\b(?!\s+both)|never\s*mind|forget\s+it)|하지\s*마|안\s*해도|됐어|그만|놔\s*둬|냅\s*둬|그대로\s*(?:둬|두|놔)|취소", re.I)
-_NUMBER = re.compile(r"^\s*([1-9])\s*(?:번|\)|\.|$|으로|로|,|\s)|(?<!\d)([1-9])\s*번")
+YES = re.compile(r"^\s*(?:yes|yep|yup|yeah|ya|ok|okay|sure|go|do\s+it|do\s+that|please|correct|right|that's\s+(?:right|fine|it)|sounds\s+good|confirm|perfect|fine|great|exactly)(?=$|[\s,.!~])", re.I)
+NO = re.compile(r"^\s*(?:no\b|nope|nah|not\b|don't|do\s+not|stop\b|cancel\b|leave\s+(?:it|them)|keep\s+(?:it|them)\b(?!\s+both)|never\s*mind|forget\s+it)", re.I)
+_NUMBER = re.compile(r"^\s*([1-9])\s*(?:\)|\.|$|,|\s)")
 
 
 _NTH = re.compile(r"(?:\b(?:option|number|choice|no\.)|#)\s*([1-9])\b|(?:^|\bthe\s+)(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\b(?:\s+(?:one|option|choice))?", re.I)
@@ -342,12 +312,14 @@ def number_in(text: str | None) -> int | None:
     if m:
         return int(m[1]) if m[1] else ({"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}.get(m[2].lower()) or int(m[2][0]))
     m = _NUMBER.search(text or "")
-    return int(m[1] or m[2]) if m else None
+    return int(m[1]) if m else None
 
 
-_STOP = {"일정", "시간", "계획", "그거", "이거", "저거", "그것", "이것", "거", "것", "오늘", "내일", "the", "my", "event", "진행",
+_STOP = {"the", "my", "event",
          "a", "an", "at", "on", "in", "of", "for", "with", "and", "or", "from", "by", "me", "it", "this", "that", "some", "to", "s", "t", "i", "is", "one", "item",
          "session", "appointment", "appt", "time", "schedule", "calendar", "today", "tomorrow", "am", "pm", *_EN_DAYS, "mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+
+
 def _own_spellings() -> tuple[tuple[str, ...], ...]:
     """Names only the owner uses (places spelled two ways), kept with the data and not in the public code."""
     try:
@@ -357,13 +329,12 @@ def _own_spellings() -> tuple[tuple[str, ...], ...]:
         return ()
 
 
-_SAME = (("운동", "헬스", "gym", "workout", "exercise"), ("점심", "lunch"), ("저녁", "dinner", "supper"), ("기상", "wake"), ("장보기", "groceries", "grocery"), ("빨래", "laundry"),
-         ("청소", "cleaning", "clean"), ("치과", "dentist", "dental"), ("병원", "doctor"), ("과제", "assignment", "homework", "hw"), ("복습", "review"), ("통화", "call"), ("영화", "movie", "film"), ("샤워", "shower"), ("간식", "snack"),
-         ("이동", "가는", "오는", "버스", "출발", "travel", "commute", "bus", "trip"), ("일기", "diary", "journal"), ("구인공고", "구인", "지원", "job", "jobs", "applications"), ("집", "home"), *_own_spellings())
+_SAME = (("gym", "workout", "exercise"), ("dinner", "supper"), ("groceries", "grocery"), ("cleaning", "clean"), ("dentist", "dental"), ("assignment", "homework", "hw"),
+         ("movie", "film"), ("travel", "commute", "bus", "trip"), ("diary", "journal"), ("job", "jobs", "applications"), *_own_spellings())
 
 
 def tokens(text: str | None) -> list[str]:
-    raw = re.findall(r"[A-Za-z]+#?\d+[A-Za-z0-9]*|[A-Za-z]+|[가-힣]+|\d+", (text or "").casefold())
+    raw = re.findall(r"[A-Za-z]+#?\d+[A-Za-z0-9]*|[^\W\d_]+|\d+", (text or "").casefold())
     return [t for t in raw if t not in _STOP]
 
 
@@ -376,16 +347,16 @@ def token_in(token: str, text: str) -> bool:
         if re.fullmatch(r"[a-z0-9#]+", word):
             if re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![0-9])", t):
                 return True
-        elif word in t or (len(word) > 2 and re.fullmatch(r"[가-힣]+(?:을|를|은|는|이|가|로|도)", word) and word[:-1] in t):
+        elif word in t:
             return True
     return False
 
 
 def place_in(name: str, text: str, after: int = 0) -> int:
-    """Where a place is named in the text (also by its Korean spelling), else -1."""
+    """Where a place is named in the text (also by the owner's other spelling), else -1."""
     t, key = text.casefold(), name.casefold()
-    at = [t.find(w, after) for w in next((g for g in _SAME if key in g), (key,))]
-    return min((x for x in at if x >= 0), default=-1)
+    at = [m.start() for w in next((g for g in _SAME if key in g), (key,)) for m in [re.compile(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])").search(t, after)] if m]
+    return min(at, default=-1)      # "home" is not in "homework"
 
 
 COURSE = re.compile(r"[A-Za-z]{3}\d{3}")
@@ -407,38 +378,20 @@ def label(d: date, today: date) -> str:
     return f"{near}{_EN_DAYS[d.weekday()][:3].title()} {d.month}/{d.day}"
 
 
-_PARTICLE = re.compile(r"([가-힣A-Za-z0-9])([)\]]*’)(을|은|이|과|와)(?=[\s,])")
-_PAIR = {"을": ("을", "를"), "은": ("은", "는"), "이": ("이", "가"), "과": ("과", "와"), "와": ("과", "와")}
-
-
-def particles(text: str) -> str:
-    """‘운동: 밀기’을 -> ‘운동: 밀기’를."""
-    def fix(m: re.Match[str]) -> str:
-        c = m[1]
-        closed = (ord(c) - 0xAC00) % 28 != 0 if "가" <= c <= "힣" else c in "013678" if c.isdigit() else c.lower() in "lmnr"
-        return m[1] + m[2] + _PAIR[m[3]][0 if closed else 1]
-    return _PARTICLE.sub(fix, text)
-
-
 # ---- numbers written as words ---------------------------------------------------------------------------------
-
-_HOURS = ("한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두")
-_HOUR = re.compile(r"(?<![가-힣])(" + "|".join(sorted(_HOURS, key=len, reverse=True)) + r")\s*(?=시(?:간|에|부터|까지|로|쯤|정도|\s|\d|[,.!?~]|반|$))")
-_SINO = {c: n for n, c in enumerate("일이삼사오육칠팔구", 1)}
-_MINUTE = re.compile(r"(?:(?<![가-힣])|(?<=\d시))(?:([이삼사오])?십([일이삼사오육칠팔구])?|(오))(?=\s*분(?![가-힣]*(?:수|야|석|위기)))")   # "이분" is a person
-
 
 _ONES = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
 _ONES |= {"fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty-five": 45, "forty five": 45, "fifty": 50, "ninety": 90}
 _NUM = "|".join(sorted(_ONES, key=len, reverse=True))
 _UNIT = r"(?:hours?|hrs?|h|minutes?|mins?|m)\b"
 _NOT_CLOCK = (r"(?!\d|[:/.%]\d|%|st\b|nd\b|rd\b|th\b|\s*-?\s*(?:hours?|hrs?|h|minutes?|mins?|m|[ap]\.?m|days?|weeks?|months?|people|pages?|questions?|problems?|chapters?|times?|more|of|"
-              r"km|dollars|percent|o'?clock|시|분|일|월|" + _MONTH[1:-4] + r")\b|\s*[시분일월])")
+              r"km|dollars|percent|o'?clock|" + _MONTH[1:-4] + r")\b)")
 _COUNTED = re.compile(r"(?:(?<![A-Za-z])(?:chapters?|ch|pages?|pp?|questions?|q|problems?|sections?|weeks?|lectures?|lec|tut|units?|parts?|test|quiz|assignment|hw|a|" + _MONTH[1:-4] + r")|#)\.?\s*$", re.I)      # "lab prep 3-6", "lunch 12-1" only end in p and ch
 
 
-def english_numbers(text: str) -> str:
+def digits(text: str | None) -> str:
     """"noon", "half past three", "an hour and a half", "from nine to 11", "7 in the evening" -> digits the readers know."""
+    text = text or ""
     if not re.search(r"[A-Za-z]", text):
         return text
     sub = lambda p, r, t: re.sub(p, r, t, flags=re.I)  # noqa: E731
@@ -481,14 +434,6 @@ def english_numbers(text: str) -> str:
     return t
 
 
-def digits(text: str | None) -> str:
-    """"내일 세시 한시간" -> "내일 3시 1시간", "삼십분" -> "30분": the rest of the code reads digits only."""
-    text = english_numbers(text or "")
-    t = _HOUR.sub(lambda m: str(_HOURS.index(m[1]) + 1), text or "")
-
-    return _MINUTE.sub(lambda m: "5" if m[3] else str(_SINO.get(m[1], 1) * 10 + _SINO.get(m[2], 0)), t)
-
-
 _SHIFT = re.compile(r"\b(?:mov|chang|push|shift|switch|reschedul|postpon|delay)\w*\b", re.I)
 
 
@@ -529,13 +474,7 @@ def bare_hour(text: str, given: str | None) -> set[str]:
 
 def read(text: str | None) -> str:
     """The owner's message as the rest of the code reads it."""
-    t = digits(text)
-    return t if re.search(r"[가-힣]", t) else clocks(t)
-
-
-_LENGTH = r"(\d{1,2}\s*시간(?:\s*(?:반|\d{1,2}\s*분))?|\d{1,3}\s*분)"
-_SEGMENT = re.compile(r"(지금\s*부터|그\s*다음(?:에|엔)?|그\s*뒤(?:에|엔)?|이어서)\s*" + _LENGTH + r"\s*(?:은|는|동안|정도|만)?\s*(.+?)\s*"
-                      r"(?=하고|할|한\s*(?:다음|뒤)|쓰고|쓸|풀고|풀|읽고|읽을|보고|볼|넣|[,.]|그\s*다음|그\s*뒤|$)")
+    return clocks(digits(text))
 
 
 _EN_HEAD = r"(from\s+now|right\s+now|starting\s+now|now|for\s+the\s+next|(?:and\s+)?then|after\s+that|afterwards?|followed\s+by)[\s,:]*(?:i'?(?:ll|m|\s+will|\s+am)?\s+(?:going\s+to\s+|gonna\s+)?)?(?:do(?:ing)?\s+|spend(?:ing)?\s+|work(?:ing)?\s+on\s+)?"
@@ -545,72 +484,56 @@ _EN_SEGMENT = re.compile(_EN_HEAD + r"(?:(?:for\s+)?" + _EN_LEN + r"[\s,:]*(?:of
 
 
 def segments(text: str) -> list[tuple[str, str]]:
-    """"지금부터 1시간은 CSC301 A3 하고 그다음 30분은 이력서 쓸거야" -> [("1시간", "CSC301 A3"), ("30분", "이력서")]."""
+    """"from now I'll do CSC301 A3 for 1 hour, then resume for 30 minutes" -> [("1 hour", "CSC301 A3"), ("30 minutes", "resume")]."""
     english = list(_EN_SEGMENT.finditer(text))
     if english and re.search(r"now|for\s+the\s+next", english[0][1], re.I):
         return [(m[2] or m[5], (m[3] or m[4]).strip()) for m in english]
-    found = _SEGMENT.findall(text)
-    return [(length, title.strip()) for _, length, title in found] if found and found[0][0].startswith("지금") else []
+    return []
 
 
 # ---- several items in one message (a whole week, 2026-12-23) ---------------------------------------------------
-
-_BARE_RANGE = re.compile(r"(?<![^\s,:(~])(\d{1,2}(?::\d\d)?)(\s*[-~–]\s*)(\d{1,2}(?::\d\d)?)(?![\d:/]|\s*(?:시|분|일|월|장|번|쪽|페이지|문제|개|주|단원|과|강|명|am|pm))", re.I)
-_BARE_END = re.compile(r"(시(?:\s*(?:반|\d{1,2}\s*분))?\s*(?:[-~–]|부터)\s*(?:오전|오후|저녁|밤)?\s*)(\d{1,2})(?![\d:]|\s*(?:시|분|일|월))")
-
 
 _EN_RANGE = re.compile(r"(?<![\d:/.])(\d{1,2}(?::\d\d)?)(\s*(?:[-~–]|to|until|till)\s*)(\d{1,2}(?::\d\d)?)" + _NOT_CLOCK + r"(?!\s*[-/]\s*\d)", re.I)
 _PM_RANGE = re.compile(r"(?<![\d:])(\d{1,2})((?::\d\d)?)(\s*(?:[-~–]|to|until|till)\s*)(\d{1,2})((?::\d\d)?)\s*(am|pm)\b", re.I)
 
 
 def clocks(text: str) -> str:
-    """"10-12 CSC301", "10시-12", "10시부터 12까지": the missing 시 is written, so that the times are read."""
-    def both(m: re.Match[str]) -> str:
-        if any(int(x.split(":")[0]) > 24 for x in (m[1], m[3])):
-            return m[0]
-        return "".join(x if ":" in x else x + "시" for x in (m[1],)) + m[2] + (m[3] if ":" in m[3] else m[3] + "시")
+    """"10-12 CSC301" -> "10:00-12:00 CSC301", "3-5pm" -> "3pm-5pm": both ends are written as times, so that they are read."""
     def half(m: re.Match[str]) -> str:   # "3-5pm" is 3pm-5pm, "11-1pm" is 11am-1pm
         a, b, mark = int(m[1]) % 12, int(m[4]) % 12, m[6].lower()
         first = mark if a < b else "am" if mark == "pm" else "pm"
         return f"{m[1]}{m[2]}{first}{m[3]}{m[4]}{m[5]}{mark}"
     text = _PM_RANGE.sub(half, text)
-    if not re.search(r"[가-힣]", text):
-        def plain(m: re.Match[str]) -> str:   # "9-11 CSC301", "9 to 11"; not "chapters 3-5" or "Dec 28-30"
-            if _COUNTED.search(text[:m.start()]) or any(not 1 <= int(x.split(":")[0]) <= 24 for x in (m[1], m[3])):
-                return m[0]
-            return "".join((m[1] if ":" in m[1] else m[1] + ":00", m[2], m[3] if ":" in m[3] else m[3] + ":00"))
-        return _EN_RANGE.sub(plain, text)
-    return _BARE_END.sub(lambda m: f"{m[1]}{m[2]}시" if int(m[2]) <= 24 else m[0], _BARE_RANGE.sub(both, text))
+
+    def plain(m: re.Match[str]) -> str:   # "9-11 CSC301", "9 to 11"; not "chapters 3-5" or "Dec 28-30"
+        if _COUNTED.search(text[:m.start()]) or any(not 1 <= int(x.split(":")[0]) <= 24 for x in (m[1], m[3])):
+            return m[0]
+        return "".join((m[1] if ":" in m[1] else m[1] + ":00", m[2], m[3] if ":" in m[3] else m[3] + ":00"))
+    return _EN_RANGE.sub(plain, text)
 
 
-_CLOCK = re.compile(r"(?:(?:오전|오후|아침|낮|저녁|밤|새벽)\s*)?\d{1,2}(?:\s*:\s*\d{2}(?:\s*[ap]\.?m\b\.?)?|\s*시(?!간|험)(?:\s*(?:\d{1,2}\s*분|반))?|\s*[ap]\.?m\b\.?|(?=\s*[-~–]\s*\d{1,2}\s*시))|정오", re.I)
+_CLOCK = re.compile(r"\d{1,2}(?:\s*:\s*\d{2}(?:\s*[ap]\.?m\b\.?)?|\s*[ap]\.?m\b\.?)", re.I)
 
 
 def clock_spans(text: str) -> list[tuple[int, int, set[str]]]:
     """Every clock time with its place in the text."""
     out = []
     for m in _CLOCK.finditer(text):
-        t = m[0] if re.search(r"시|:|[ap]\.?m|정오", m[0], re.I) else m[0] + "시"
-        got = harness.times_in(t)
+        got = harness.times_in(m[0])
         if got:
             out.append((m.start(), m.end(), got))
     return out
 
 
-_D = WEEKDAYS
-_AFTER_RUN = r"(?=(?:은|는|엔|에|마다|요일|욜|로|까지|부터)?(?:[^가-힣]|$)|에는)"
 _GROUP_TOKENS = (
-    ("iso", _ISO), ("ko", _KO_DATE), ("endate", _EN_DATE), ("endate", _EN_DATE2), ("endate", _ORDINAL), ("slash", _SLASH), ("bare", _DAY_ONLY), ("full", _WEEKDAY),
-    ("en", _EN_WEEKDAY), ("initials", _INITIALS),
-    ("run", re.compile(rf"(?<![가-힣\d])(?!금일)([{_D}](?:\s*[,/·~\-–]?\s*[{_D}]){{1,6}})" + _AFTER_RUN)),
-    ("one", re.compile(rf"(?:^|(?<=[\n,.;/]))[ \t]*[-*•]?[ \t]*([{_D}])(?=\s*:|\s*\(|\s+\d|\s*(?:오전|오후|아침|낮|저녁|밤|새벽)|[은는]\s|에\s)", re.M)),
-    ("set", re.compile(r"평일|주말|매일|\b(?:every\s+)?weekdays?\b|\bweekends?\b|\b(?:every|each)\s*(?:single\s+)?(?:day|morning|afternoon|evening|night)\b|\bdaily\b", re.I)),
-    ("word", re.compile(r"\bday\s+after\s+tomorrow\b|\btonight\b|\btmrw?\b|\bthis\s+(?:morning|afternoon|evening)\b|낼모레|내일모레|오늘|내일|모레|글피|\btoday\b|\btomorrow\b|(?<![가-힣])낼(?=\s|\d)", re.I)),
+    ("iso", _ISO), ("endate", _EN_DATE), ("endate", _EN_DATE2), ("endate", _ORDINAL), ("slash", _SLASH), ("en", _EN_WEEKDAY), ("initials", _INITIALS),
+    ("set", re.compile(r"\b(?:every\s+)?weekdays?\b|\bweekends?\b|\b(?:every|each)\s*(?:single\s+)?(?:day|morning|afternoon|evening|night)\b|\bdaily\b", re.I)),
+    ("word", re.compile(r"\bday\s+after\s+tomorrow\b|\btonight\b|\btmrw?\b|\bthis\s+(?:morning|afternoon|evening)\b|\btoday\b|\btomorrow\b", re.I)),
 )
-_WEEK = re.compile(r"(이번|다음|담|다다음)\s*주|\b(this|next)\s+week\b", re.I)
-_LINK = re.compile(r"\s*(?:,?\s*(?:and|&|\+)\s*(?:on\s+)?|[,/·&+]|하고|이랑|랑|와|과|그리고|and)?\s*", re.I)
-_TO = re.compile(r"\s*(?:부터|에서|[~\-–]|to|through|thru|till|until)\s*", re.I)
-_EVERY_DAY = re.compile(r"매일|(?:every|each)\s*(?:single\s+)?(?:day|morning|afternoon|evening|night)|daily", re.I)
+_WEEK = re.compile(r"\b(this|next)\s+week\b", re.I)
+_LINK = re.compile(r"\s*(?:,?\s*(?:and|&|\+)\s*(?:on\s+)?|[,/·&+]|and)?\s*", re.I)
+_TO = re.compile(r"\s*(?:[~\-–]|to|through|thru|till|until)\s*", re.I)
+_EVERY_DAY = re.compile(r"(?:every|each)\s*(?:single\s+)?(?:day|morning|afternoon|evening|night)|daily", re.I)
 
 
 def _ends_clause(text: str, before: list, gap: str, end: int) -> bool:
@@ -624,49 +547,41 @@ def _ends_clause(text: str, before: list, gap: str, end: int) -> bool:
 
 def bounded(text: str) -> bool:
     """"every day" with its days named ("next week", "from today to Wednesday"): those days, not a repeat without end."""
-    if not _EVERY_DAY.search(text) and not re.search(r"\bevery\s+weekday|평일", text, re.I):
+    if not _EVERY_DAY.search(text) and not re.search(r"\bevery\s+weekday", text, re.I):
         return False
     if _WEEK.search(text):
         return True
     left = _EVERY_DAY.sub(lambda m: "·" * len(m[0]), text)
-    spots = sorted(m.span() for kind, p in _GROUP_TOKENS if kind not in ("set", "run", "one") for m in p.finditer(left))
+    spots = sorted(m.span() for kind, p in _GROUP_TOKENS if kind != "set" for m in p.finditer(left))
     return any(_TO.fullmatch(text[a[1]:b[0]]) for a, b in zip(spots, spots[1:]))
 
 
 def day_groups(text: str, today: date) -> list[tuple[int, int, list[date]]]:
-    """Where the text names days, and which: "월수금", "월~금", "화:", "토요일이랑 일요일", "Mon", "평일". A week named once
-    ("다음 주 일정: 월 …") holds for every weekday after it."""
+    """Where the text names days, and which: "MWF", "Mon-Fri", "Tue:", "Saturday and Sunday", "weekdays". A week named once
+    ("next week: Mon …") holds for every weekday after it."""
     base, named = None, _WEEK.search(text)
     if named:
-        which = (named[1] or named[2]).lower()
-        base = monday(today) + timedelta(days={"이번": 0, "this": 0, "다다음": 14}.get(which, 7))
+        base = monday(today) + timedelta(days=0 if named[1].lower() == "this" else 7)
 
     def wd(n: int) -> date:
         return base + timedelta(days=n) if base else today + timedelta(days=(n - today.weekday()) % 7)
 
     def later(got: list[date], before: list[date], alone: bool, name: str) -> list[date]:
-        """Today's weekday in a list: today when it comes first ("월: … 화: …" on a Monday), the next one after other
-        days ("월 … 일" on a Sunday) or when it is the only day named."""
-        if base or today not in got or re.search(r"\d|오늘|today|이번|this", name, re.I):
+        """Today's weekday in a list: today when it comes first ("Mon: … Tue: …" on a Monday), the next one after other
+        days ("Mon … Sun" on a Sunday) or when it is the only day named."""
+        if base or today not in got or re.search(r"\d|today|this", name, re.I):
             return got
         return [today + timedelta(days=7) if d == today and (alone or any(x > today for x in before + got[:n])) else d for n, d in enumerate(got)]
 
     def dates(kind: str, m: re.Match[str]) -> list[date]:
-        if kind in ("iso", "ko", "slash", "bare", "word", "endate"):
-            return days_in(m[0], today)
-        if kind == "full":
-            return days_in(m[0], today) if m[1] else [wd(_D.index(m[2]))]
         if kind == "en":
             return days_in(m[0], today) if m[1] or m[3] else [wd(_day_no(m[2]))]
         if kind == "initials":
             return [wd(n) for n in _initials(m[1])]
         if kind == "set":
             w = m[0].lower()
-            return [wd(n) for n in (range(7) if _EVERY_DAY.fullmatch(w) else range(5, 7) if "end" in w or w == "주말" else range(5))]
-        if kind == "run" and re.search(r"[~\-–]", m[1]):
-            a, b = _D.index(m[1][0]), _D.index(m[1].strip()[-1])
-            return [wd(n) for n in range(a, b + 1)]
-        return [wd(_D.index(c)) for c in m[1] if c in _D]
+            return [wd(n) for n in (range(7) if _EVERY_DAY.fullmatch(w) else range(5, 7) if "end" in w else range(5))]
+        return days_in(m[0], today)
 
     left, found = text, []
     for kind, pattern in _GROUP_TOKENS:
@@ -692,21 +607,6 @@ def day_groups(text: str, today: date) -> list[tuple[int, int, list[date]]]:
     return [(s, e, got) for s, e, got in out]
 
 
-_LENGTHS = re.compile(r"\d{1,2}\s*시간(?:\s*(?:반|\d{1,2}\s*분))?|\d{1,3}\s*분|반\s*시간|\d+(?:\.5)?\s*(?:hours?|hrs?|minutes?|mins?)\b", re.I)
-_TAIL = re.compile(r"\s*(?:하고|할\s*거(?:야|고)?|할게|할래|하기로\s*했어|해야\s*(?:해|돼)|넣어\s*줘|추가(?:해\s*줘)?|잡아\s*줘|있어|가야\s*(?:해|돼)|이야|예정)?[\s.!~]*$")
-
-
-def title_in(piece: str) -> str:
-    """The item's name in the owner's own words: what is left without days, times, lengths and the verb at the end."""
-    left = piece
-    for s, e, _ in reversed(clock_spans(piece)):
-        left = left[:s] + " | " + left[e:]
-    left = re.sub(r"\d{1,2}\s*월\s*\d{1,2}\s*일|매일|아침|저녁|오전|오후", " | ", _LENGTHS.sub(" | ", left))
-    left = re.sub(r"\|\s*(?:부터|까지|에|쯤|정도|동안|씩|은|는|[-~–])(?=\s|\|)", "| ", left)
-    parts = [re.sub(r"^(?:은|는|에|에는|엔)\s+", "", _TAIL.sub("", p).strip(" ,.:-~–/")) for p in left.split("|")]
-    return max(parts, key=len, default="").strip()
-
-
 def places(piece: str, text: str) -> list[tuple[int, int]]:
     """Every place where the piece stands in the text, whatever the spaces."""
     parts = re.findall(r"\S", piece)
@@ -717,8 +617,8 @@ _ONLY_DAY = re.compile(r"(?:(?:and|on|this|next|the|coming|also|for|in|at|every|
 
 
 def quoted(piece: str, text: str) -> list[tuple[int, int]]:
-    """Where a piece the model copied stands. It changes the start ("월요일은 10시…" for "월요일이랑 수요일은 10시…") or leaves
-    out the middle ("목요일은 ... 저녁 7시에 농구"): then the longest end of it that is in the text and has a time or two words."""
+    """Where a piece the model copied stands. It changes the start ("Monday 10-1 …" for "Monday and Wednesday 10-1 …") or leaves
+    out the middle ("Thursday ... basketball at 7"): then the longest end of it that is in the text and has a time or two words."""
     found = places(piece, text)
     if found:
         return found
@@ -739,16 +639,11 @@ def quoted(piece: str, text: str) -> list[tuple[int, int]]:
     return best[1] if best else []
 
 
-def foreign(title: str, text: str) -> bool:
-    """The title has Latin words the owner did not write ("Lunch with Minsu" for "민수랑 점심")."""
-    return any(w.casefold() not in text.casefold() for w in re.findall(r"[A-Za-z]{2,}\d*", title))
-
-
-_CUT = re.compile(r"[\n;]|,(?!\d)|\.(?=\s|$)|\b(?:and\s+)?then\b|(?<=[가-힣])(?:하고|이고|쓰고|보고|가고|먹고)(?=\s)")
+_CUT = re.compile(r"[\n;]|,(?!\d)|\.(?=\s|$)|\b(?:and\s+)?then\b")
 
 
 def pieces(text: str) -> list[tuple[int, int]]:
-    """The text cut at lines, commas and "…하고"."""
+    """The text cut at lines, commas, full stops and "then"."""
     out, at = [], 0
     for m in _CUT.finditer(text):
         out.append((at, m.end()))
@@ -757,8 +652,8 @@ def pieces(text: str) -> list[tuple[int, int]]:
 
 
 def days_of(text: str, span: tuple[int, int], groups: list[tuple[int, int, list[date]]], wanted: list[date]) -> list[date]:
-    """The days a piece of the text is about: named in it, else the last ones named before it. A heading ("월:") of
-    the same line comes first: "월: 10시 금요일 발표 준비" is on Monday. `wanted` (the model) only picks between them."""
+    """The days a piece of the text is about: named in it, else the last ones named before it. A heading ("Mon:") of
+    the same line comes first: "Mon: 10am prepare Friday's talk" is on Monday. `wanted` (the model) only picks between them."""
     inside = [g for g in groups if g[0] < span[1] and g[1] > span[0]]
     before = [g for g in groups if g[1] <= span[0]]
     line = text.rfind("\n", 0, span[0]) + 1

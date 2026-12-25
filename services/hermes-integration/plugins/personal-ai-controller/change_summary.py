@@ -1,10 +1,10 @@
-"""Code-made footer: what really changed in this turn (2026-11-26).
+"""Code-made footer: what really changed in this turn.
 
-Kelly once answered "반영했어" without calling any tool. The footer is built from the post_tool_call records of this
+A small model can answer "Done, I moved it" without calling any tool. The footer is built from the post_tool_call records of this
 turn (turn_state.py), not from the model's text:
 - every personal_ai_* change that succeeded is listed (tool, action, short subject), and everything it removed on
   the side ("Removed (replaced): title date time", from the tool result: a replace, plan blocks dropped with a todo);
-- when the answer claims a change (반영했/추가했/넣었/…, added/updated/…) but nothing succeeded, a warning line;
+- when the answer claims a change (added/updated/moved/…) but nothing succeeded, a warning line;
 - otherwise nothing is added.
 
 Hermes hook `transform_llm_output` (agent/turn_finalizer.py `apply_llm_output_transform`): every registered
@@ -39,7 +39,7 @@ SUBJECT_MAX = 60
 TOOL_LABEL = {
     "personal_ai_planner": "planner", "personal_ai_school": "school", "personal_ai_knowledge": "knowledge store",
     "personal_ai_task": "task", "personal_ai_worker_login": "login", "personal_ai_learning": "learning",
-    # Hermes's built-in memo (MEMORY.md / USER.md): 2026-11-26 Kelly "remembered" an owner fact only there.
+    # Hermes's built-in memo (MEMORY.md / USER.md): a fact "remembered" only there is not in the knowledge store.
     "memory": "Hermes's own memo (not the knowledge store)",
 }
 # Argument fields that say what a change was about, in display order. Never codes, keys or long texts.
@@ -50,29 +50,21 @@ SUBJECT_FIELDS = ("title", "page", "date", "end_date", "start", "end", "dates", 
 HEADER = "🧾 What really changed in this answer (recorded by code)"
 NOTHING = "⚠️ Nothing really changed in this answer (checked by code: no change succeeded)"
 
-# Claims of a change made now. Past-tense forms only; "안 넣었어" / "추가했던" (a past reference) do not count.
-_CLAIM_KO = re.compile(
-    r"(?<!안 )(?<!못 )(?<!안)(?<!못)"
-    r"(?:반영|추가|변경|수정|삭제|저장|등록|확정|기록|적용|입력|예약)(?:했|하였|해\s?(?:뒀|두었|놨|놓았))(?!던)"
-    r"|(?<!안 )(?<!못 )(?:넣었|넣어\s?(?:뒀|두었|놨|놓았)|바꿨|바꾸었|바꿔\s?(?:뒀|놨)|지웠|옮겼|잡아\s?(?:뒀|두었|놨|놓았)|잡았)(?!던)"
-    r"|(?:반영|추가|변경|수정|삭제|저장|등록|확정|적용)\s?(?:완료|됐|되었)"
-    r"|(?<!안 )(?<!못 )기억(?:했|해\s?(?:뒀|두었|놨|놓았))(?!던)"
-)
-_CLAIM_EN = re.compile(
+# Claims of a change made now. "I did not add it" and "I added it earlier" (a past reference) do not count.
+_CLAIM = re.compile(
     # "You have gym scheduled at 5" is no claim: "I …", the first word of a sentence, or "has been …"
-    r"(?im)(?:\bi(?:'ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*|^\W*|[.!:]\s+|\b(?:has|have|is|are)\s+(?:now\s+|been\s+)+)(?:added|updated|saved|deleted|removed|scheduled|changed|moved|booked|recorded|remembered|noted|"
-    r"put\s+(?:it|them)\s+(?:in|on))\b(?!\s+(?:before|earlier|already))"
+    r"(?im)(?:\bi(?:'ve|\s+have)?\s+(?:just\s+|now\s+|also\s+)*|^\W*|[.!:]\s+|(?:\b(?:has|have|is|are)|['’]s)\s+(?:now\s+|been\s+)+)(?:added|updated|saved|deleted|removed|scheduled|changed|moved|booked|recorded|remembered|noted|applied|cancell?ed|rescheduled|cleared|adjusted|replaced|restored|took\s+(?:it|them)\s+(?:off|out)|"
+    r"put\s+(?:it|them)\s+(?:in|on|at))\b(?!\s+(?:before|earlier|already))"
+    r"|\A\W*(?:all\s+)?done\b(?!\s*\?)"        # an answer that opens with "Done"
 )
-_NEGATED_EN = re.compile(r"(?i)\b(?:not|n't|never|no)\s+(?:\w+\s+){0,2}$")
+_NEGATED = re.compile(r"(?i)\b(?:not|n't|never|no)\s+(?:\w+\s+){0,2}$")
 
 
 def claims_change(text: str) -> bool:
     if not text:
         return False
-    if _CLAIM_KO.search(text):
-        return True
-    for match in _CLAIM_EN.finditer(text):
-        if not _NEGATED_EN.search(text[max(0, match.start() - 30):match.start()]):
+    for match in _CLAIM.finditer(text):
+        if not _NEGATED.search(text[max(0, match.start() - 30):match.start()]):
             return True
     return False
 
@@ -112,15 +104,14 @@ def footer(writes: list[tuple[str, dict[str, Any]]], not_applied: list[tuple[str
             lines.append(f"- {label} {turn_state.action_of(args) or '?'}" + (f": {about}" if about else ""))
         if len(writes) > MAX_LINES:
             lines.append(f"- and {len(writes) - MAX_LINES} more")
-        # What a change removed on the side (2026-11-26: a replace deleted 샤워·저녁 and the footer showed only the
-        # event_add). From the tool results, never from the model's text; never cut by MAX_LINES.
+        # What a change removed on the side (a replace deletes what was there, and the event_add
+        # alone does not say so). From the tool results, never from the model's text; never cut by MAX_LINES.
         for line in (removed or [])[:MAX_REMOVED]:
             lines.append(f"- {line}")
         if removed and len(removed) > MAX_REMOVED:
-            # the side-effect lines are moves (Changed/Moved/Extended…) as well as removals (Removed…): say which (2026-11-26:
-            # "그 밖에 지운 것 20건" when nothing was deleted)
+            # the side-effect lines are moves (Changed/Moved/Extended…) as well as removals (Removed…): say which
             rest = removed[MAX_REMOVED:]
-            deleted = sum(1 for line in rest if str(line).startswith(("Removed", "지움")))
+            deleted = sum(1 for line in rest if str(line).startswith("Removed"))
             lines.append(f"- {len(rest)} more changes" + (f" ({deleted} of them removed)" if deleted else ""))
         return "\n".join(lines)
     unchanged = [x for x in not_applied if x[2] == "unchanged"]
@@ -133,8 +124,7 @@ def footer(writes: list[tuple[str, dict[str, Any]]], not_applied: list[tuple[str
     return ""
 
 
-# The model's own imitation of the code footer (2026-11-26 Discord 18:58: "🧾 저장한 것", "🧾 이번 답에서 실제로 바뀐 것"
-# written by Kelly next to the real one). Only the code record may carry 🧾.
+# The model's own imitation of the code footer ("🧾 What I saved", written next to the real one). Only the code record may carry 🧾.
 _FAKE_HEAD = re.compile(r"^\s*(?:[*_>#]+\s*)?🧾")
 _BULLET = re.compile(r"^\s*(?:[-•*·]|\d+[.)])\s+")
 
@@ -214,7 +204,7 @@ def transform_llm_output(response_text: str = "", session_id: str = "", turn_id:
             writes = [w for w in writes if w[0] != turn_state.SCHEDULE_TOOL]
             not_applied = [w for w in not_applied if w[0] != turn_state.SCHEDULE_TOOL]
             extra = cleaned.strip() if (writes or turn_state.LEDGER.other_tools(session_id or "", turn_id or "")) else ""
-            if re.fullmatch(r"(?i)(?:ok|okay|오케이|네|완료)?[.!]?", extra) or claims_change(extra) and not writes:
+            if re.fullmatch(r"(?i)(?:ok|okay|yes|done)?[.!]?", extra) or claims_change(extra) and not writes:
                 extra = ""
             cleaned = "\n\n".join(made + ([extra] if extra else []))
         removed = turn_state.LEDGER.side_effects(session_id or "", turn_id or "")

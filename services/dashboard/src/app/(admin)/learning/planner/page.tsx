@@ -9,7 +9,7 @@ import { todayIso, type LearningSearchParams } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
 import type { Dict } from '@/i18n';
 import { fmtDateTime } from '@/i18n/format';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,7 +72,8 @@ function ReviewRows({ t, reviews, today }: { t: Dict; reviews: ScheduleReview[];
 }
 
 export default async function LearningPlanner({ searchParams }: { searchParams: LearningSearchParams }) {
-  const [sp, session, t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp, session] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const k = t.learnPlanner;
   const today = todayIso(new Date(), SCHEDULE_TZ);
   const period = schedulePeriod(sp.period);

@@ -39,7 +39,7 @@ ACTIONS = (
     "calendars", "reference_sync", "reference_search",
     "proposal_create", "proposal_list", "proposal_show", "proposal_edit", "proposal_apply", "proposal_discard",
     "status", "settings_update", "changes", "calendar_connect",
-    # 2026-11-26 incident (도착 시간 알림): times computed by code, exact-time messages, putting back removals.
+    # "remind me when I get home": times computed by code, exact-time messages, putting back removals.
     "resolve_time", "remind_at", "remind_list", "remind_cancel", "restore",
     # 2026-11-26: reality changed -> code moves what follows; undo.
     "item_update", "reflow", "retime_matching", "travel_set", "travel_apply", "undo",
@@ -91,10 +91,10 @@ def _id(args: dict[str, Any], key: str) -> str:
     return value
 
 
-# What every "needs the OK" answer says (2026-11-26: consent comes from the owner's words; code checks
+# What every "needs the OK" answer says (consent comes from the owner's words; code checks
 # them, so a direct instruction needs no second round with the owner).
-OWNER_WORDS_HINT = ("If the owner's message in this turn already tells you to make this change (e.g. '바꿔줘', '옮겨줘', "
-                    "'적용해줘'), call again NOW with the same arguments and confirmed_by_user=true: code checks the owner's "
+OWNER_WORDS_HINT = ("If the owner's message in this turn already tells you to make this change (e.g. 'move it', 'change it', "
+                    "'apply it'), call again NOW with the same arguments and confirmed_by_user=true: code checks the owner's "
                     "words. Only if they did not, show the change, ask, and end your turn.")
 
 
@@ -302,8 +302,8 @@ def a_block_add(client, args):
 
 
 def _routed(args: dict[str, Any], id_key: str) -> dict[str, Any]:
-    """block_update with an event_id / event_update with a block_id (2026-11-26: Kelly used the event id of
-    "이동 Northgate → Lakeside" as block_id and got usage_error): the same change through item_update."""
+    """block_update with an event_id / event_update with a block_id (a model often gives the id of a
+    calendar event as block_id, which was a usage_error): the same change through item_update."""
     out = {k: v for k, v in args.items() if k not in (id_key, "action", "scope", "replace", "confirmed_by_user")}
     out["item_id"] = args[id_key]
     out["action"] = "item_update"
@@ -343,8 +343,8 @@ def a_block_update(client, args):
 def a_block_remove(client, args):
     raw = args.get("block_id")
     if isinstance(raw, str) and not UUID.match(raw) and EVENT_ID.match(raw):
-        # "그래" to removing 구인공고 (2026-11-26): Kelly gave the id of a calendar event, got usage_error, and said it
-        # was gone. Same removal, right tool; the event keeps its own rule (the owner's OK first).
+        # The id of a calendar event instead of a block: the same removal with the right tool. (After a usage_error a
+        # model may still tell the owner the item is gone.) The event keeps its own rule (the owner's OK first).
         return a_event_remove(client, {**{k: v for k, v in args.items() if k != "block_id"}, "action": "event_remove", "event_id": raw})
     block_id = _id(args, "block_id")
     _post(client, f"/blocks/{block_id}/remove")
@@ -396,7 +396,7 @@ def a_todo_progress(client, args):
 
 
 def a_todo_schedule(client, args):
-    """"넣어줘" at a time the owner gave: one block for the todo, straight into the calendar after the OK."""
+    """"put it in at 2" (a time the owner gave): one block for the todo, straight into the calendar after the OK."""
     todo_id = _id(args, "todo_id")
     body = {"date": _date(args, "date"), "start": _time(args, "start"), "end": _time(args, "end"), **_allow_past(args)}
     if args.get("confirmed_by_user") is not True:
@@ -587,8 +587,8 @@ def _replace_flag(args: dict[str, Any]) -> bool:
 
 
 def overlap_choices(overlaps: list[dict[str, Any]]) -> list[str]:
-    """The numbered answers the owner picks from (2026-11-26: Kelly read "중복되게해줘" as replace and the planner
-    deleted 샤워·저녁). guard.py reads the owner's answer (1/2/3 or words) and blocks a call that does not match it."""
+    """The numbered answers the owner picks from (a model read "keep both" as replace and the
+    planner deleted the dinner). guard.py reads the owner's answer (1/2/3 or words) and blocks a call that does not match it."""
     removable = [o for o in overlaps if o.get("replaceable")]
     gone = ", ".join(f"{o['date'] + ' ' if o.get('date') else ''}{o['start']}-{o['end']} {o['title']}" for o in removable)
     return [
@@ -628,7 +628,7 @@ def a_event_add(client, args):
     fields = {k: args[k] for k in EVENT_KEYS if k in args}
     anchored = None
     if args.get("anchor") is not None:
-        # "도착하면 30분 …": code computes the start from the calendar; the model never types it (2026-11-26).
+        # "30 minutes of reading when I get home": code computes the start from the calendar; the model never types it.
         if any(fields.get(k) not in (None, False) for k in ("start", "end", "all_day")):
             raise _bad("give either start/end or anchor (+ minutes), not both")
         minutes = args.get("minutes")
@@ -740,7 +740,7 @@ def a_resolve_time(client, args):
                     "other times you made up."}
 
 
-# ---- exact-time messages: "X시에 알림 보내줘" is NOT a calendar event (2026-11-26) ---------------------
+# ---- exact-time messages: "remind me at 9" is NOT a calendar event ------------------------------------
 
 def _alarm_line(a: dict[str, Any]) -> str:
     status = {"pending": "set", "sent": "sent", "cancelled": "cancelled", "failed": "failed"}.get(a["status"], a["status"])
@@ -801,7 +801,7 @@ def a_remind_cancel(client, args):
     return {"ok": True, "alarm": a, "display": f"Reminder cancelled: {_alarm_line(a)}"}
 
 
-# ---- restore: "다시 넣을 수 있음" as a coded path (2026-11-26) ------------------------------------------
+# ---- restore: "I can put it back" as a coded path -------------------------------------------------------
 
 def _change_id(args: dict[str, Any]) -> int:
     value = args.get("change_id")
@@ -835,7 +835,7 @@ def a_restore(client, args):
 
 # ---- reality changed: one sentence is enough (2026-11-26) --------------------------------------
 #
-# "northgate에서 lakeside 돌아오는게 50분이 걸려 오늘 일정하고 이후 일정 수정해줘": code changes the item(s) and moves what
+# "the trip from Northgate to Lakeside takes 50 minutes, fix today and everything after": code changes the item(s) and moves what
 # follows so nothing overlaps (planner reflow.ts). These calls write directly; the guard lets them through only when
 # the owner's message in this turn tells Kelly to change the schedule (guard.py). preview=true writes nothing.
 
@@ -906,7 +906,7 @@ def flow_lines(view: dict[str, Any]) -> list[str]:
     return lines
 
 
-DONE_NOTE = ("Done and logged (one batch). Tell the owner briefly, in Korean, what changed (the display lines) and that "
+DONE_NOTE = ("Done and logged (one batch). Tell the owner briefly what changed (the display lines) and that "
              "'undo' puts it back. Do not ask again. Ask only about lines marked Could not move / Overlap.")
 PREVIEW_NOTE = "Preview only: nothing was written. To make it, call the same action again without preview."
 
@@ -973,13 +973,13 @@ def a_reflow(client, args):
 
 
 def a_retime_matching(client, args):
-    """'내 점심시간은 30분이야, 적용해줘': every item whose title has one of `words` from `date` (default today) to
+    """'my lunch is 30 minutes, apply it': every item whose title has one of `words` from `date` (default today) to
     `until` (default +30 days) gets `minutes` (new length) and/or `start`; each day then moves what follows."""
     words = args.get("words")
     if isinstance(words, str):
         words = [words]
     if not isinstance(words, list) or not words or len(words) > 5 or not all(isinstance(w, str) and w.strip() for w in words):
-        raise _bad("words must list 1-5 words of the titles, the owner's words (e.g. ['점심'])")
+        raise _bad("words must list 1-5 words of the titles, the owner's words (e.g. ['lunch'])")
     body: dict[str, Any] = {"words": [w.strip() for w in words]}
     if args.get("date"):
         body["from"] = _date(args, "date")
@@ -1002,7 +1002,7 @@ def _places(args: dict[str, Any]) -> dict[str, Any]:
     for key, target in (("from_place", "from"), ("to_place", "to")):
         value = args.get(key)
         if not isinstance(value, str) or not value.strip():
-            raise _bad(f"{key} is required: the place name the owner used (code matches it to a known place, e.g. Northgate, Lakeside, 집)")
+            raise _bad(f"{key} is required: the place name the owner used (code matches it to a known place, e.g. Northgate, Lakeside, Home)")
         body[target] = value.strip()
     return body
 
@@ -1069,7 +1069,7 @@ def a_travel_apply(client, args):
 
 
 def a_undo(client, args):
-    """'되돌려줘': Kelly's latest change (its whole batch), or a change_id / batch."""
+    """'undo': Kelly's latest change (its whole batch), or a change_id / batch."""
     body: dict[str, Any] = {}
     if args.get("change_id") is not None:
         body["changeId"] = _change_id(args)

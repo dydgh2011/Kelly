@@ -7,7 +7,7 @@ describe('school events', () => {
   it('renders important items with a mention and digests without', () => {
     const now = formatSchool(parseSchool({
       mode: 'now',
-      items: [{ service: 'quercus', kind: 'grade', course: 'CSC301', title: 'Graded: A2 - 18/20', summary: 'A2 점수 공개', url: 'https://q.utoronto.ca/courses/1/assignments/2' }],
+      items: [{ service: 'quercus', kind: 'grade', course: 'CSC301', title: 'Graded: A2 - 18/20', summary: 'A2 marks are out', url: 'https://q.utoronto.ca/courses/1/assignments/2' }],
     }), '42424242');
     assert.match(now, /^<@42424242> \*\*📌 New from school\*\*/);
     assert.match(now, /📊 Quercus \[CSC301\] Graded: A2 - 18\/20/);
@@ -20,7 +20,7 @@ describe('school events', () => {
   it('sends ordinary mail right away without a ping', () => {
     const out = formatSchool(parseSchool({
       mode: 'now', ping: false,
-      items: [{ service: 'gmail', kind: 'email', course: null, title: 'Club: newsletter', summary: '동아리 소식', url: null }],
+      items: [{ service: 'gmail', kind: 'email', course: null, title: 'Club: newsletter', summary: 'Club news', url: null }],
     }), '42424242');
     assert.match(out, /^\*\*📬 New mail\*\*/);
     assert.doesNotMatch(out, /<@/);

@@ -1,7 +1,7 @@
 import { AutoRefresh } from '@/components/client';
 import { Badge, Card, errorText, Unavailable } from '@/components/ui';
 import type { Dict } from '@/i18n';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { controller } from '@/lib/controller';
 import { short, since } from '@/lib/diff';
 import { workerState } from '@/lib/report';
@@ -21,7 +21,7 @@ async function settle<T>(p: Promise<T>, t: Dict): Promise<{ ok: true; value: T }
 
 export default async function Overview() {
   await requireSession();
-  const t = await getT();
+  const t = en;
   const o = t.overview;
   const [status, recent, awaiting, resources] = await Promise.all([
     settle(controller.systemStatus(), t),

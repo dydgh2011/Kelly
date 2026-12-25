@@ -1,6 +1,6 @@
 import { AutoRefresh } from '@/components/client';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { ageSeconds, STALE_AFTER_SECONDS } from '@/lib/service-map';
 import { readServiceMap, serviceMapFile } from '@/lib/service-map-server';
 import s from './services.module.css';
@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
  * (services/service-map/collect.mjs); the dashboard has no Docker socket and no extra networks.
  */
 export default async function Services() {
-  const [map, , t] = await Promise.all([readServiceMap(), requireSession(), getT()]);
+  const [map] = await Promise.all([readServiceMap(), requireSession()]);
+  const t = en;
   const k = t.svc;
   const age = map.ok ? ageSeconds(map.snapshot, new Date()) : null;
   return (

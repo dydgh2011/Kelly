@@ -74,7 +74,7 @@ def read_text(path: Path, count: int = MAX_TEXT + 1) -> str:
 def bounded_text(value: str) -> str:
     if len(value) <= MAX_TEXT:
         return value.strip()
-    notice = "\n[길이 제한으로 나머지 결과를 생략했습니다.]"
+    notice = "\n[The rest was left out: length limit.]"
     return value[:MAX_TEXT - len(notice)].rstrip() + notice
 
 

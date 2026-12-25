@@ -47,7 +47,7 @@ class TurnTest(unittest.TestCase):
     def tearDown(self):
         guard.TURNS, guard.GATE = self._saved
 
-    def turn(self, message="오늘 일정 알려줘", session=None):
+    def turn(self, message="what is on today?", session=None):
         self.n += 1
         self.turn_id = f"{session or self.session}:task:{self.n}"
         guard.pre_llm_call(session_id=session or self.session, turn_id=self.turn_id, user_message=message,
@@ -65,7 +65,7 @@ class TurnTest(unittest.TestCase):
 
 class TaintTest(TurnTest):
     def test_outside_text_blocks_changes_until_the_owner_writes_again(self):
-        self.turn("학교 공지 확인해줘")
+        self.turn("check the school notices")
         self.assertIsNone(self.call(SCHOOL, action="updates", days=3))
         with self.assertLogs("personal_ai.guard", "INFO") as logs:
             blocked = self.call(PLANNER, action="todo_add", title="A3", estimate_minutes=120)
@@ -93,7 +93,7 @@ class TaintTest(TurnTest):
                            ("personal_ai_learning", {"action": "propose"})]:
             self.assertIsNotNone(self.call(tool, **args), (tool, args))
         # the owner's next message starts a clean turn
-        self.turn("응 A3 넣어줘")
+        self.turn("yes, add A3")
         self.assertIsNone(self.call(PLANNER, action="todo_add", title="A3", estimate_minutes=120))
 
     def test_untrusted_sources(self):
@@ -146,21 +146,21 @@ class TaintTest(TurnTest):
         self.assertLessEqual(turn_state.READ_ONLY_ACTIONS["personal_ai_task"], set(plugin.ACTIONS))
 
     def test_a_held_change_is_the_preview_for_the_owners_next_turn(self):
-        self.turn("이 강의계획서 마감 넣어줘")
+        self.turn("add the deadlines of this syllabus")
         self.call("personal_ai_document", action="read", document="syllabus", pages="2")
         args = {"action": "event_remove", "event_id": "e1"}
         self.assertIsNotNone(self.call(PLANNER, **args))
-        self.turn("응 지워줘")
+        self.turn("yes, delete it")
         self.assertIsNone(self.call(PLANNER, **args, confirmed_by_user=True))
 
     def test_a_confirmation_after_reading_outside_text_waits_too(self):
         self.turn()
         args = {"action": "event_remove", "event_id": "e1"}
         self.assertIsNone(self.call(PLANNER, **args))          # preview shown
-        self.turn("응")
+        self.turn("yes")
         self.call(SCHOOL, action="updates")                     # outside text before the OK is used
         self.assertIn("outside", self.call(PLANNER, **args, confirmed_by_user=True)["message"])
-        self.turn("응 지워")
+        self.turn("yes delete it")
         self.assertIsNone(self.call(PLANNER, **args, confirmed_by_user=True), "the preview was not used up")
 
     def test_turns_are_per_session_and_calls_without_a_session_are_not_tracked(self):
@@ -179,7 +179,7 @@ class TaintTest(TurnTest):
         self.assertIsNone(self.call(PLANNER, action="todo_add", title="x", estimate_minutes=30))
 
     def test_another_turn_in_the_same_session_does_not_clear_the_taint(self):
-        owner_turn = self.turn("메일 확인해줘")
+        owner_turn = self.turn("check my mail")
         self.call(SCHOOL, action="updates")
         # a background review or cron prompt in the same session, interleaved
         self.assertIsNone(guard.pre_tool_call(tool_name=PLANNER, args={"action": "day"}, session_id=self.session,
@@ -187,7 +187,7 @@ class TaintTest(TurnTest):
         guard.pre_llm_call(session_id=self.session, turn_id="s1:cron:1", user_message="cron prompt")
         self.turn_id = owner_turn
         self.assertIsNotNone(self.call(PLANNER, action="todo_add", title="x", estimate_minutes=30))
-        self.assertEqual(guard.TURNS.owner_message(self.session, owner_turn), "메일 확인해줘")
+        self.assertEqual(guard.TURNS.owner_message(self.session, owner_turn), "check my mail")
 
     def test_ledger_is_bounded(self):
         ledger = turn_state.TurnLedger(max_sessions=3)
@@ -200,16 +200,16 @@ class TaintTest(TurnTest):
 class SettingsTest(TurnTest):
     def test_settings_always_need_the_owners_ok_in_a_later_turn(self):
         args = {"action": "settings_update", "settings": {"remindScope": "planner"}}
-        self.turn("알림 줄여줘")
+        self.turn("change the reminders")
         blocked = self.call(PLANNER, **args)
         self.assertIn("settings change only with the owner's OK", blocked["message"])
         self.assertIn("same turn", self.call(PLANNER, **args, confirmed_by_user=True)["message"])
-        self.turn("응 그렇게 바꿔")
+        self.turn("yes, change it like that")
         self.assertIsNone(self.call(PLANNER, **args, confirmed_by_user=True))
         # a different value than the one shown is not accepted
         self.turn()
         self.call(PLANNER, **args)
-        self.turn("응")
+        self.turn("yes")
         self.assertIsNotNone(self.call(PLANNER, action="settings_update", settings={"remindScope": "all"}, confirmed_by_user=True))
 
 
@@ -220,7 +220,7 @@ class GateTest(unittest.TestCase):
             ({"action": "confirm", "dates": ["2026-11-27", "2026-11-28"]}, {"dates": ["2026-11-28", "2026-11-27"]}),
             ({"action": "proposal_apply", "proposal": "A", "item_numbers": [3, 1, 2]}, {"item_numbers": [1, 2, 3]}),
             ({"action": "proposal_edit", "proposal": "A", "remove_items": [2, 1]}, {"remove_items": [1, 2]}),
-            ({"action": "event_add", "title": "헬스", "repeat_days": ["WE", "MO"]}, {"repeat_days": ["MO", "WE"]}),
+            ({"action": "event_add", "title": "Workout", "repeat_days": ["WE", "MO"]}, {"repeat_days": ["MO", "WE"]}),
             ({"action": "reference_sync", "calendars": ["b", "a"]}, {"calendars": ["a", "b"]}),
         ]
         for i, (shown, reordered) in enumerate(cases):
@@ -238,11 +238,11 @@ class GateTest(unittest.TestCase):
         clock = Clock()
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "personal-ai" / "confirmation-previews.json"
-            args = {"action": "event_remove", "event_id": "secret-looking-title-치과"}
+            args = {"action": "event_remove", "event_id": "secret-looking-title-dentist"}
             first = guard.ConfirmationGate(clock=clock, path=path)
             self.assertIsNone(first.check(PLANNER, args, "s1", "t1"))
             stored = path.read_text(encoding="utf-8")
-            self.assertNotIn("치과", stored)
+            self.assertNotIn("dentist", stored)
             self.assertNotIn("event_remove", stored)
             self.assertEqual(json.loads(stored)["version"], 1)
             restarted = guard.ConfirmationGate(clock=clock, path=path)
@@ -287,7 +287,7 @@ class GateTest(unittest.TestCase):
         ok = {**args, "confirmed_by_user": True}
         gate.check(PLANNER, args, "s", "t1")
         self.assertIn("empty", gate.check(PLANNER, ok, "s", "t2", owner_message="   "))
-        long_message = "응 그거 지워줘. 그리고 내일 아침 일정도 다시 확인해 줄래? 고마워 정말로"
+        long_message = "yes delete that one. and could you check tomorrow morning again? thank you so much"
         with self.assertLogs("personal_ai.guard", "INFO") as logs:
             self.assertIsNone(gate.check(PLANNER, ok, "s", "t3", owner_message=long_message))
         line = next(line for line in logs.output if "confirmation accepted" in line)
@@ -301,8 +301,8 @@ class GateTest(unittest.TestCase):
         self.assertIn("(message not seen)", logs.output[-1])
 
     def test_owner_message_text(self):
-        self.assertEqual(turn_state.message_text("[Wed 2026-11-26 01:53:17 EST] 응 넣어줘"), "응 넣어줘")
-        self.assertEqual(turn_state.message_text([{"type": "text", "text": "응"}, {"type": "image_url"}]), "응")
+        self.assertEqual(turn_state.message_text("[Wed 2026-11-26 01:53:17 EST] yes, add it"), "yes, add it")
+        self.assertEqual(turn_state.message_text([{"type": "text", "text": "yes"}, {"type": "image_url"}]), "yes")
         self.assertEqual(turn_state.message_text(None), "")
         self.assertEqual(turn_state.snippet("a\n b"), "a b")
 

@@ -8,7 +8,7 @@ import { learning, LearningError } from '@/lib/learning';
 import type { Goal, LearningStatus, Milestone, MilestoneProgress, Proposal, ProposalDiff, RoadmapDetail, RoadmapVersion } from '@/lib/learning-types';
 import { deadlineState, todayIso } from '@/lib/learning-view';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,8 @@ const TEMPLATE = JSON.stringify({
 }, null, 2);
 
 export default async function RoadmapPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.learnRoadmap;
   if (!UUID.test(id)) notFound();
   let detail: RoadmapDetail;

@@ -63,7 +63,7 @@ class FakeLlm:
     def summarise(self, item, style=""):
         self.calls += 1
         self.style = style
-        return f"요약: {item.title}"
+        return f"Summary: {item.title}"
 
 
 def grade(i="1"):
@@ -109,7 +109,7 @@ class SchoolTest(unittest.TestCase):
         msg = self.n.sent[0]
         self.assertEqual(msg["mode"], "now")
         self.assertEqual([i["title"] for i in msg["items"]], ["Graded: A3 - 18/20"])
-        self.assertEqual(msg["items"][0]["summary"], "요약: Graded: A3 - 18/20")
+        self.assertEqual(msg["items"][0]["summary"], "Summary: Graded: A3 - 18/20")
         # digest at 12:00 Toronto
         self.assertEqual(self.school.digest_due("2026-11-22 20:00"), None)  # 10:00 now: nothing due today yet
         self.now = datetime(2026, 11, 23, 17, 5, tzinfo=timezone.utc)  # 12:05 Toronto
@@ -128,16 +128,16 @@ class SchoolTest(unittest.TestCase):
         self.school.poll()
         self.assertEqual([(s["mode"], s["ping"], [i["title"] for i in s["items"]]) for s in self.n.sent],
                          [("now", True, ["Prof: Quick update"]), ("now", False, ["Club: newsletter"])])
-        self.assertTrue(all(i["summary"].startswith("요약:") for s in self.n.sent for i in s["items"]))
+        self.assertTrue(all(i["summary"].startswith("Summary:") for s in self.n.sent for i in s["items"]))
         self.assertEqual([i["title"] for i in self.school.api_updates(3, "outlook", True, 30)["items"]].__len__(), 2)
 
     def test_owner_rules_private_ignored_and_newsletters(self):
         m = FakeConnector("outlook")
         self.school.connectors["outlook"] = m
         self.school.poll()
-        self.school.set_mail_rule("Bank <alerts@mybank.com>", "private", "은행", "hermes-broker")
+        self.school.set_mail_rule("Bank <alerts@mybank.com>", "private", "bank", "hermes-broker")
         self.school.set_mail_rule("@shop.example", "ignore", "", "hermes-broker")
-        self.school.set_summary_style("마감일을 맨 앞에, 한 줄로", "hermes-broker")
+        self.school.set_summary_style("deadline first, one line", "hermes-broker")
         m.items = [
             Item("gmail", "<p@x>", "email", "Bank (alerts@mybank.com): Statement", body="Balance 1,234.56", extra={"from": "alerts@mybank.com"}),
             Item("gmail", "<i@x>", "email", "Shop: sale", body="buy", extra={"from": "deals@shop.example"}),
@@ -147,10 +147,10 @@ class SchoolTest(unittest.TestCase):
         self.school.poll()
         sent = {i["title"]: (s["ping"], i["summary"]) for s in self.n.sent for i in s["items"]}
         self.assertEqual(sent["Bank (alerts@mybank.com): Statement"], (False, None))  # no AI, no body
-        self.assertEqual(sent["Friend: dinner?"], (False, "요약: Friend: dinner?"))
+        self.assertEqual(sent["Friend: dinner?"], (False, "Summary: Friend: dinner?"))
         self.assertNotIn("Shop: sale", sent)
         self.assertNotIn("Weekly news", sent)  # newsletters wait for the digest
-        self.assertEqual(self.llm.style, "마감일을 맨 앞에, 한 줄로")
+        self.assertEqual(self.llm.style, "deadline first, one line")
         stored = {k.title: k.body for k in self.k.added}
         self.assertEqual(stored["Bank (alerts@mybank.com): Statement"], "Bank (alerts@mybank.com): Statement")
         self.assertNotIn("Shop: sale", stored)
@@ -167,7 +167,7 @@ class SchoolTest(unittest.TestCase):
 
     def test_auth_problem_is_reported_once_a_day_and_others_keep_working(self):
         self.school.poll()
-        self.q.error = AuthExpired("Quercus 토큰 만료")
+        self.q.error = AuthExpired("Quercus token expired")
         self.p.items = [student_post("7")]
         self.school.poll()
         self.school.poll()
@@ -252,7 +252,7 @@ class SchoolTest(unittest.TestCase):
             self.assertEqual(post("/settings/mail-rule", {"match": "@ads.com", "action": "ignore"})[1]["match"], "@ads.com")
             self.assertEqual(post("/settings/mail-rule", {"match": "@ads.com", "action": "delete-all"})[0], 400)
             self.assertEqual(post("/settings/mail-rule", {"match": "@ads.com", "action": "ignore", "x": 1})[0], 400)
-            self.assertEqual(post("/settings/summary-style", {"text": "짧게"})[1]["summaryStyle"], "짧게")
+            self.assertEqual(post("/settings/summary-style", {"text": "short"})[1]["summaryStyle"], "short")
             self.assertEqual(post("/settings/summary-style", {"text": "x" * 600})[0], 400)
             self.assertEqual(get("/settings")[1]["mailRules"][0]["action"], "ignore")
             status, st = get("/status")
@@ -262,7 +262,7 @@ class SchoolTest(unittest.TestCase):
             server.server_close()
 
 
-def assignment(asg="1864368", due="2026-11-26T00:00:00Z", name="Week 11 Exercises", points=4.0):
+def assignment(asg="1234567", due="2026-11-26T00:00:00Z", name="Week 11 Exercises", points=4.0):
     return Item("quercus", f"todo:{asg}:{due}", "assignment", f"Due {due[:10]}: {name}", f"https://q.utoronto.ca/a/{asg}", due,
                 name, "CSC302H5 F LEC0101 20269:Introduction to the Theory of Computation",
                 {"due": due, "points_possible": points})
@@ -279,10 +279,10 @@ class DeadlineTest(unittest.TestCase):
         [c] = self.school.deadline_candidates()
         # 2026-11-26 00:00 UTC = 11-25 19:00 Toronto: the planner date is the 25th, not the 26th
         self.assertEqual((c["id"], c["course"], c["title"], c["dueLocal"], c["deadline"], c["status"]),
-                         ("quercus:1864368", "CSC302", "Week 11 Exercises", "2026-11-25 19:00", "2026-11-25", "pending"))
+                         ("quercus:1234567", "CSC302", "Week 11 Exercises", "2026-11-25 19:00", "2026-11-25", "pending"))
         self.now = datetime(2026, 11, 23, 17, 5, tzinfo=timezone.utc)
         self.school.send_digest()
-        self.assertIn("마감 2026-11-25 19:00 (토론토), 4점", self.n.sent[-1]["items"][0]["summary"])
+        self.assertIn("Due 2026-11-25 19:00 (Toronto), 4 points", self.n.sent[-1]["items"][0]["summary"])
         self.assertEqual(self.llm.calls, 0)
 
     def test_midnight_due_means_the_day_before(self):
@@ -293,8 +293,8 @@ class DeadlineTest(unittest.TestCase):
     def test_decisions_are_kept_and_a_moved_due_asks_again(self):
         self.q.items = [assignment()]
         self.school.poll()
-        r = self.school.decide_deadline("quercus:1864368", "dismissed", None, "점수와 상관없음 (주인)", "hermes-broker")
-        self.assertEqual(r["history"][0]["note"], "점수와 상관없음 (주인)")
+        r = self.school.decide_deadline("quercus:1234567", "dismissed", None, "does not count for marks (owner)", "hermes-broker")
+        self.assertEqual(r["history"][0]["note"], "does not count for marks (owner)")
         self.assertEqual(self.school.deadline_candidates(), [])
         self.assertEqual(self.school.deadline_candidates(include_decided=True)[0]["status"], "dismissed")
         self.q.items = [assignment(due="2026-11-28T04:59:00Z")]  # instructor moved the due
@@ -302,12 +302,12 @@ class DeadlineTest(unittest.TestCase):
         [c] = self.school.deadline_candidates()
         self.assertEqual((c["status"], c["deadline"]), ("changed", "2026-11-27"))
         todo = "0b0c3a8e-1d2e-4f5a-8b6c-7d8e9f0a1b2c"
-        self.school.decide_deadline("quercus:1864368", "added", todo, "", "hermes-broker")
-        self.school.decide_deadline("quercus:1864368", "pending", None, "다시 볼게", "hermes-broker")
+        self.school.decide_deadline("quercus:1234567", "added", todo, "", "hermes-broker")
+        self.school.decide_deadline("quercus:1234567", "pending", None, "will look again", "hermes-broker")
         self.assertEqual(self.school.deadline_candidates()[0]["status"], "pending")
-        self.assertEqual([h["decision"] for h in self.store.deadline_history("quercus:1864368")], ["pending", "added", "dismissed"])
+        self.assertEqual([h["decision"] for h in self.store.deadline_history("quercus:1234567")], ["pending", "added", "dismissed"])
         with self.assertRaises(Exception):
-            self.school.decide_deadline("quercus:1864368", "added", None, "", "x")  # added needs the todo id
+            self.school.decide_deadline("quercus:1234567", "added", None, "", "x")  # added needs the todo id
         with self.assertRaises(LookupError):
             self.school.decide_deadline("quercus:999", "dismissed", None, "", "x")
 
@@ -336,14 +336,14 @@ class DeadlineTest(unittest.TestCase):
                     return e.code, json.loads(e.read())
         try:
             status, body = call("/deadlines")
-            self.assertEqual((status, body["items"][0]["id"]), (200, "quercus:1864368"))
-            self.assertEqual(call("/deadlines/decide", {"id": "quercus:1864368", "decision": "dismissed", "note": "안 해도 됨"})[0], 200)
+            self.assertEqual((status, body["items"][0]["id"]), (200, "quercus:1234567"))
+            self.assertEqual(call("/deadlines/decide", {"id": "quercus:1234567", "decision": "dismissed", "note": "not needed"})[0], 200)
             self.assertEqual(call("/deadlines")[1]["items"], [])
             self.assertEqual(call("/deadlines?all=1")[1]["items"][0]["decision"]["by"], "hermes-broker")
-            self.assertEqual(call("/deadlines/decide", {"id": "quercus:1864368", "decision": "delete"})[0], 400)
+            self.assertEqual(call("/deadlines/decide", {"id": "quercus:1234567", "decision": "delete"})[0], 400)
             self.assertEqual(call("/deadlines/decide", {"id": "x; drop", "decision": "dismissed"})[0], 400)
             self.assertEqual(call("/deadlines/decide", {"id": "quercus:1", "decision": "dismissed"})[0], 404)
-            self.assertEqual(call("/deadlines/decide", {"id": "quercus:1864368", "decision": "dismissed", "extra": 1})[0], 400)
+            self.assertEqual(call("/deadlines/decide", {"id": "quercus:1234567", "decision": "dismissed", "extra": 1})[0], 400)
         finally:
             server.shutdown()
             server.server_close()
@@ -376,7 +376,7 @@ class RulesTest(unittest.TestCase):
         post = {"history": [{"content": "<p>When is A2 due?</p>"}],
                 "children": [{"type": "i_answer", "history": [{"content": "Friday 5pm"}]},
                              {"type": "followup", "subject": "Thanks", "children": [{"subject": "np"}]}]}
-        self.assertEqual(_post_text(post), "When is A2 due?\n\n[강사 답변] Friday 5pm\n\n[후속 질문] Thanks\n\n  [답글] np")
+        self.assertEqual(_post_text(post), "When is A2 due?\n\n[Instructor answer] Friday 5pm\n\n[Follow-up] Thanks\n\n  [Reply] np")
 
     def test_mail_detection_and_body(self):
         m = EmailMessage()

@@ -234,7 +234,7 @@ describe('hermes-broker', () => {
       const day = await send('GET', '/planner/day?date=2026-11-23');
       assert.equal(day.status, 200);
       assert.ok(!(await day.text()).includes(PLANNER_KEY), 'the planner key is redacted from responses');
-      assert.equal((await send('POST', '/planner/todos', { title: '장보기', estimateMinutes: 30 })).status, 200);
+      assert.equal((await send('POST', '/planner/todos', { title: 'Groceries', estimateMinutes: 30 })).status, 200);
       assert.equal((await send('POST', `/planner/blocks/${TASK_ID}/remove`)).status, 200);
       assert.equal((await send('POST', '/planner/events/abc123def_20261123T150000Z/update', { scope: 'this' })).status, 200);
       assert.deepEqual(got.map((g) => [g.method, g.url]), [
@@ -262,7 +262,7 @@ describe('hermes-broker', () => {
       assert.equal((await send('GET', '/planner/agenda?days=x')).status, 400);
       assert.equal(got.at(-1)!.url, '/agenda?days=30');
       // 2026-11-26: times computed by code (reads), alarms, restore (a dry run is free)
-      const resolve = `/planner/time/resolve?date=2026-11-26&anchor=arrive_home&event=${encodeURIComponent('이동 → 집')}&offset=-10`;
+      const resolve = `/planner/time/resolve?date=2026-11-26&anchor=arrive_home&event=${encodeURIComponent('Travel → Home')}&offset=-10`;
       assert.equal((await send('GET', resolve)).status, 200);
       assert.equal(got.at(-1)!.url, resolve.slice('/planner'.length));
       assert.equal((await send('GET', '/planner/time/resolve?date=2026-11-26&anchor=guess')).status, 400);

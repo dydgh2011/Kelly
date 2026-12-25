@@ -2,7 +2,7 @@ import { AutoRefresh } from '@/components/client';
 import { errorText } from '@/components/ui';
 import { llmUsage, llmUsageSeries, type LlmUsage } from '@/lib/llm';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import { resolvePeriod, type UsageSeries } from '@/lib/usage-series';
 import s from './usage.module.css';
 import { UsageView } from './view';
@@ -15,7 +15,8 @@ export const dynamic = 'force-dynamic';
  * changes state (paid fallback is switched on Discord: /ai-paid).
  */
 export default async function AiUsage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [sp, , t] = await Promise.all([searchParams, requireSession(), getT()]);
+  const [sp] = await Promise.all([searchParams, requireSession()]);
+  const t = en;
   const period = resolvePeriod(sp, new Date());
   const days = period.range === 'today' ? 1 : period.range === '7d' ? 7 : 30;
   const [seriesResult, usageResult] = await Promise.allSettled([

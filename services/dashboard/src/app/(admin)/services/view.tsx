@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { CytoGraph, type StyleRules } from '@/components/graph/CytoGraph';
 import g from '@/components/graph/graph.module.css';
 import type { Dict } from '@/i18n';
-import { useT } from '@/i18n/client';
+import { en } from '@/i18n';
 import { fmtDateTime } from '@/i18n/format';
 import {
   countsMatch,
@@ -64,7 +64,7 @@ const rules: StyleRules = (css) => {
 };
 
 export function ServiceMapView({ snapshot, ageSeconds }: { snapshot: ServiceMapSnapshot; ageSeconds: number }) {
-  const t = useT();
+  const t = en;
   const k = t.svc;
   const count = (n: number) => n.toLocaleString(t.locale);
   const [selection, setSelection] = useState<MapSelection>(null);

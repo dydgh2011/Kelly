@@ -111,7 +111,7 @@ async function chat(body: Record<string, unknown>, key = KEYS.hermes): Promise<{
   return { status: res.status, json, text, route: res.headers.get('x-gateway-route') };
 }
 
-const hello = { messages: [{ role: 'user', content: '안녕' }] };
+const hello = { messages: [{ role: 'user', content: 'hello' }] };
 
 function fillPool(pool: string, provider: ProviderId, model: string, tokens: number, requests = 1) {
   // One transaction: on Docker's disk every single write waits about 90 ms, and 481 of them timed the build out.
@@ -329,14 +329,14 @@ describe('streaming', () => {
     queues['openai-public'] = [{
       status: 200,
       stream: [
-        'data: {"choices":[{"delta":{"content":"안"}}]}\n\n',
-        'data: {"choices":[{"delta":{"content":"녕"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":500,"completion_tokens":7,"prompt_tokens_details":{"cached_tokens":300}}}\n\n',
+        'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"lo"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":500,"completion_tokens":7,"prompt_tokens_details":{"cached_tokens":300}}}\n\n',
         'data: [DONE]\n\n',
       ],
     }];
     const r = await chat({ model: 'kelly', ...hello, stream: true });
     assert.equal(r.status, 200);
-    assert.match(r.text, /안/);
+    assert.match(r.text, /Hel/);
     assert.match(r.text, /\[DONE\]/);
     assert.equal((seen[0].body.stream_options as any).include_usage, true);
     assert.equal(store.poolUsage('openai-shared-small', clock).tokens, 507);
@@ -358,11 +358,13 @@ describe('usage and control rights', () => {
 
 describe('redaction', () => {
   it('hides keys, passwords and card numbers but not ids', () => {
-    const r = redact('키 AIzaSyA1234567890abcdefghijklmnopqrstu 비밀번호: hunter2 카드 4111 1111 1111 1111 디스코드 123456789012345678');
+    const r = redact('key AIzaSyA1234567890abcdefghijklmnopqrstu password: hunter2 card 4111 1111 1111 1111 discord 123456789012345678');
     assert.match(r.text, /\[redacted:api-key\]/);
-    assert.match(r.text, /비밀번호: \[redacted:password\]/);
+    assert.match(r.text, /password: \[redacted:password\]/);
     assert.match(r.text, /\[redacted:card-number\]/);
     assert.match(r.text, /123456789012345678/);
     assert.equal(r.hits, 3);
+    const korean = '\u{BE44}\u{BC00}\u{BC88}\u{D638}'; // the Korean word for "password"
+    assert.equal(redact(`${korean}: hunter2`).text, `${korean}: [redacted:password]`);
   });
 });

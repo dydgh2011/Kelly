@@ -74,21 +74,21 @@ def xlsx_bytes():
 
 
 CHATGPT = [{
-    "id": "c1", "title": "통계 질문", "create_time": 1700000000, "update_time": 1700000100, "current_node": "n3",
+    "id": "c1", "title": "Statistics question", "create_time": 1700000000, "update_time": 1700000100, "current_node": "n3",
     "mapping": {
         "n0": {"message": None, "parent": None},
-        "n1": {"message": {"author": {"role": "user"}, "content": {"parts": ["베이즈 정리 설명해줘"]}, "create_time": 1700000000}, "parent": "n0"},
-        "n2x": {"message": {"author": {"role": "assistant"}, "content": {"parts": ["(버려진 가지)"]}}, "parent": "n1"},
+        "n1": {"message": {"author": {"role": "user"}, "content": {"parts": ["Explain Bayes' theorem"]}, "create_time": 1700000000}, "parent": "n0"},
+        "n2x": {"message": {"author": {"role": "assistant"}, "content": {"parts": ["(dropped branch)"]}}, "parent": "n1"},
         "n2": {"message": {"author": {"role": "assistant"}, "content": {"parts": ["P(A|B) = ..."]}, "create_time": 1700000050}, "parent": "n1"},
         "n3": {"message": {"author": {"role": "system"}, "content": {"parts": ["hidden"]}}, "parent": "n2"},
     },
 }]
 CLAUDE = [{
-    "uuid": "u1", "name": "이력서 다듬기", "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T04:00:00Z",
+    "uuid": "u1", "name": "Polish the CV", "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T04:00:00Z",
     "chat_messages": [
-        {"sender": "human", "text": "내 경력 정리 도와줘", "created_at": "2026-01-02T03:04:05Z",
-         "attachments": [{"file_name": "cv.txt", "extracted_content": "2025 인턴 ABC"}]},
-        {"sender": "assistant", "text": "", "content": [{"type": "text", "text": "좋아요"}]},
+        {"sender": "human", "text": "Help me sort my work history", "created_at": "2026-01-02T03:04:05Z",
+         "attachments": [{"file_name": "cv.txt", "extracted_content": "2025 intern ABC"}]},
+        {"sender": "assistant", "text": "", "content": [{"type": "text", "text": "Sure"}]},
     ],
 }]
 
@@ -112,16 +112,16 @@ class ExtractTest(unittest.TestCase):
         which, items = exports.export_items({"conversations.json": json.dumps(CHATGPT).encode()})
         self.assertEqual(which, "chatgpt")
         self.assertEqual(len(items), 1)
-        self.assertIn("owner: 베이즈 정리 설명해줘", items[0]["text"])
+        self.assertIn("owner: Explain Bayes' theorem", items[0]["text"])
         self.assertIn("chatgpt: P(A|B)", items[0]["text"])
-        self.assertNotIn("버려진", items[0]["text"])
+        self.assertNotIn("dropped branch", items[0]["text"])
         self.assertNotIn("hidden", items[0]["text"])
         which, items = exports.export_items({"conversations.json": json.dumps(CLAUDE).encode(),
                                              "users.json": b'[{"full_name": "x"}]', "memories.json": b"[]"})
         self.assertEqual(which, "claude")
         self.assertEqual([i["kind"] for i in items], ["claude-conversation", "claude-export-file"])
-        self.assertIn("(attachment) 2025 인턴 ABC", items[0]["text"])
-        self.assertIn("claude: 좋아요", items[0]["text"])
+        self.assertIn("(attachment) 2025 intern ABC", items[0]["text"])
+        self.assertIn("claude: Sure", items[0]["text"])
         self.assertEqual(exports.export_items({"conversations.json": b"[{\"x\": 1}]"}), (None, []))
 
 

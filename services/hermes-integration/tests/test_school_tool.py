@@ -53,18 +53,18 @@ class SchoolToolTest(unittest.TestCase):
         self.assertEqual(self.run_tool({"action": "updates", "service": "acorn"})["error"]["code"], "usage_error")
 
     def test_mail_rules_and_style(self):
-        r = self.run_tool({"action": "mail_rule_set", "match": "@shop.example", "rule": "ignore", "note": "광고"})
+        r = self.run_tool({"action": "mail_rule_set", "match": "@shop.example", "rule": "ignore", "note": "ads"})
         self.assertTrue(r["ok"])
-        self.assertEqual(FakeClient.calls[-1], ("POST", "/school/settings/mail-rule", {"match": "@shop.example", "action": "ignore", "note": "광고"}))
+        self.assertEqual(FakeClient.calls[-1], ("POST", "/school/settings/mail-rule", {"match": "@shop.example", "action": "ignore", "note": "ads"}))
         self.assertEqual(self.run_tool({"action": "mail_rule_set", "match": "@shop.example", "rule": "delete"})["error"]["code"], "usage_error")
         self.assertEqual(self.run_tool({"action": "mail_rule_set", "rule": "ignore"})["error"]["code"], "usage_error")
-        self.assertTrue(self.run_tool({"action": "summary_style_set", "text": "마감일 먼저"})["ok"])
-        self.assertEqual(FakeClient.calls[-1], ("POST", "/school/settings/summary-style", {"text": "마감일 먼저"}))
+        self.assertTrue(self.run_tool({"action": "summary_style_set", "text": "deadlines first"})["ok"])
+        self.assertEqual(FakeClient.calls[-1], ("POST", "/school/settings/summary-style", {"text": "deadlines first"}))
         self.assertTrue(self.run_tool({"action": "settings"})["ok"])
         self.assertTrue(self.run_tool({"action": "updates", "service": "gmail"})["ok"])
 
     def test_deadline_add_needs_the_owner_and_uses_the_candidate_fields(self):
-        cand = {"id": "quercus:1864368", "course": "CSC302", "courseName": "CSC302H5 F", "title": "Week 11 Exercises",
+        cand = {"id": "quercus:1234567", "course": "CSC302", "courseName": "CSC302H5 F", "title": "Week 11 Exercises",
                 "dueLocal": "2026-11-25 19:00", "deadline": "2026-11-25", "points": 4.0, "url": "https://q/a", "status": "pending"}
         todo = {"id": "0b0c3a8e-1d2e-4f5a-8b6c-7d8e9f0a1b2c", "title": "CSC302 Week 11 Exercises", "estimateMinutes": 60}
         state = {"todos": []}
@@ -88,35 +88,35 @@ class SchoolToolTest(unittest.TestCase):
             return plugin.run_school_tool(args, env=ENV, client_factory=Client)
 
         listed = run({"action": "deadlines"})
-        self.assertIn("quercus:1864368 · CSC302 Week 11 Exercises · due 2026-11-25 19:00 Toronto, 4 pts · not decided", listed["display"])
+        self.assertIn("quercus:1234567 · CSC302 Week 11 Exercises · due 2026-11-25 19:00 Toronto, 4 pts · not decided", listed["display"])
         # no OK from the owner: nothing written
-        self.assertEqual(run({"action": "deadline_add", "candidate_id": "quercus:1864368", "estimate_minutes": 60})["error"]["code"],
+        self.assertEqual(run({"action": "deadline_add", "candidate_id": "quercus:1234567", "estimate_minutes": 60})["error"]["code"],
                          "needs_confirmation")
-        self.assertEqual(run({"action": "deadline_add", "candidate_id": "quercus:1864368", "confirmed_by_user": True})["error"]["code"],
+        self.assertEqual(run({"action": "deadline_add", "candidate_id": "quercus:1234567", "confirmed_by_user": True})["error"]["code"],
                          "usage_error")  # estimate missing
         self.assertEqual(run({"action": "deadline_add", "candidate_id": "x; rm", "estimate_minutes": 60, "confirmed_by_user": True})
                          ["error"]["code"], "usage_error")
         self.assertFalse(any(c[0] == "POST" for c in FakeClient.calls))
-        r = run({"action": "deadline_add", "candidate_id": "quercus:1864368", "estimate_minutes": 60, "confirmed_by_user": True})
+        r = run({"action": "deadline_add", "candidate_id": "quercus:1234567", "estimate_minutes": 60, "confirmed_by_user": True})
         self.assertTrue(r["ok"])
         posts = [c for c in FakeClient.calls if c[0] == "POST"]
         self.assertEqual(posts[0][1], "/planner/todos")
         self.assertEqual({k: posts[0][2][k] for k in ("title", "kind", "priority", "estimateMinutes", "deadline")},
                          {"title": "CSC302 Week 11 Exercises", "kind": "task", "priority": 2, "estimateMinutes": 60, "deadline": "2026-11-25"})
-        self.assertIn("[quercus:1864368]", posts[0][2]["notes"])
+        self.assertIn("[quercus:1234567]", posts[0][2]["notes"])
         self.assertEqual(posts[1], ("POST", "/school/deadlines/decide",
-                                    {"id": "quercus:1864368", "decision": "added", "note": "", "todoId": todo["id"]}))
+                                    {"id": "quercus:1234567", "decision": "added", "note": "", "todoId": todo["id"]}))
         # a todo with the marker already exists (decision lost): it is updated, not duplicated
         FakeClient.calls = []
-        state["todos"] = [{"id": todo["id"], "notes": "학교 마감 [quercus:1864368]"}]
-        run({"action": "deadline_add", "candidate_id": "quercus:1864368", "estimate_minutes": 60, "confirmed_by_user": True})
+        state["todos"] = [{"id": todo["id"], "notes": "School deadline [quercus:1234567]"}]
+        run({"action": "deadline_add", "candidate_id": "quercus:1234567", "estimate_minutes": 60, "confirmed_by_user": True})
         self.assertEqual([c[1] for c in FakeClient.calls if c[0] == "POST"],
                          [f"/planner/todos/{todo['id']}/update", "/school/deadlines/decide"])
         # dismiss keeps the owner's reason
         FakeClient.calls = []
-        r = run({"action": "deadline_dismiss", "candidate_id": "quercus:1864368", "reason": "점수와 상관없음", "confirmed_by_user": True})
+        r = run({"action": "deadline_dismiss", "candidate_id": "quercus:1234567", "reason": "does not count for marks", "confirmed_by_user": True})
         self.assertTrue(r["ok"])
-        self.assertEqual(FakeClient.calls[-1][2], {"id": "quercus:1864368", "decision": "dismissed", "note": "점수와 상관없음"})
+        self.assertEqual(FakeClient.calls[-1][2], {"id": "quercus:1234567", "decision": "dismissed", "note": "does not count for marks"})
 
     def test_registered(self):
         ctx = FakeContext()

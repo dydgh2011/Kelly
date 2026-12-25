@@ -1,7 +1,7 @@
 /**
  * Dashboard modules. A new module (Agents, Skills/MCP, Memory, Assistant, Finance, Voice, Monitoring,
  * GitHub Publisher) adds one entry here plus its own route folder under src/app/(admin)/ and its
- * title/description in both dictionaries (src/i18n/{ko,en}/core.ts, shell.modules);
+ * title/description in src/i18n/en/core.ts (shell.modules);
  * navigation and permissions come from this list, so existing pages do not change.
  * Only statically built code is loaded - there is no runtime plugin execution.
  */

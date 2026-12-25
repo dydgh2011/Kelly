@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { deviceKey, loginBuckets, safeEqual, signDevice, verifyDevice, verifyPassword } from '@/lib/security';
-import { back, routeT } from '@/lib/routes';
+import { en } from '@/i18n';
+import { back } from '@/lib/routes';
 import { audit, clientIp, DEVICE_COOKIE, DEVICE_TTL_MS, limiter, readSecret, SESSION_COOKIE, sessions, settings } from '@/lib/server';
 
 export async function POST(req: Request) {
@@ -8,7 +9,7 @@ export async function POST(req: Request) {
   const user = String(form.get('username') ?? '').trim().toLowerCase().slice(0, 64);
   const password = String(form.get('password') ?? '');
   const ip = await clientIp();
-  const t = await routeT();
+  const t = en;
 
   // Same-origin form posts only (no CSRF token exists before login).
   const site = req.headers.get('sec-fetch-site');

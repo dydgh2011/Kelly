@@ -4,7 +4,7 @@ import { controller, ControllerError } from '@/lib/controller';
 import { short, since } from '@/lib/diff';
 import { LIMITS, latestStyleAnalysis, PROJECT_ID, STYLE_MODES } from '@/lib/project-settings';
 import { requireSession } from '@/lib/server';
-import { getT } from '@/i18n/server';
+import { en } from '@/i18n';
 import type { Project, Task } from '@/lib/types';
 import styles from '../projects.module.css';
 
@@ -15,7 +15,8 @@ export const dynamic = 'force-dynamic';
  * Saving goes through /api/projects/:id/settings (session + CSRF + audit).
  */
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ id }, sp, session, t] = await Promise.all([params, searchParams, requireSession(), getT()]);
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, requireSession()]);
+  const t = en;
   const k = t.projects;
   if (!PROJECT_ID.test(id)) notFound();
   let project: Project | null = null;
