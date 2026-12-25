@@ -73,4 +73,10 @@ Open the [local dashboard](http://127.0.0.1:8710) on the host using the default 
 
 **Data boundaries.** The stack runs on your machine. Discord, Google Calendar and configured model providers receive data for their respective operations. Keep `secrets/`, `data/` and `workspaces/` private.
 
+## Project history
+
+Development began in October 2026. I re-created this repository in December 2026 because the original history contained personal information, so earlier commits are not shown.
+
+I defined the features, tested Kelly in daily use and decided what to fix. AI coding agents wrote most of the code.
+
 No open-source license has been declared for this repository.
