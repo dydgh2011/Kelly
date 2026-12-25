@@ -45,6 +45,8 @@ npm test
 
 Start with the [scheduling code](services/planner/src/schedule.ts) and [test cases](services/planner/src/planner.test.ts) to see how the planner handles deadlines, short gaps and work already in progress.
 
+See the [anonymized test scenarios](services/kelly-test/SCENARIOS.md) used to check scheduling in conversation.
+
 ## Inside the stack
 
 Kelly runs on [Hermes](services/hermes-integration/README.md). The [broker](services/hermes-broker/README.md) checks each tool request against permitted operations and supplies credentials for the destination service. The [dashboard](services/dashboard/README.md) has its own server so Controller credentials stay out of the browser.

@@ -2,7 +2,7 @@
 
 Tests how Kelly handles the schedule without touching the real calendar. The tests and the expected results are in `cases.py`.
 
-**Files left out:** the tests (`cases.py`, `test_cases.py`), the practice calendar (`base.py`) and the replay (`replay.py`) were made from a private schedule and are not included. What is here is the framework; `build` and `run` need those files.
+**Files left out:** the tests (`cases.py`, `test_cases.py`), the practice calendar (`base.py`) and the replay (`replay.py`) were made from a private schedule and are not included. What is here is the framework; `build` and `run` need those files. An anonymized list of the scenarios is in [SCENARIOS.md](SCENARIOS.md).
 
 ## What is real and what is not
 
